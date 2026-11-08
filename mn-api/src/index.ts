@@ -122,6 +122,15 @@ app.use((req, res, next) => {
 // Serve local media uploads statically
 app.use("/uploads", express.static(path.join(process.cwd(), "public", "uploads")));
 
+// Root health check endpoint for UptimeRobot and render liveness
+app.get(["/", "/health"], (_req, res) => {
+  res.status(200).json({
+    status: "ok",
+    service: "malappuramnikah-api",
+    timestamp: new Date().toISOString(),
+  });
+});
+
 // Targeted Rate-Limiting for Sensitive Authentication & OTP Routes
 app.use("/user/login", authLimiter);
 app.use("/user/register", authLimiter);

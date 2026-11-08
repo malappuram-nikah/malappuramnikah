@@ -34,7 +34,7 @@ export const generalLimiter = rateLimit({
     success: false,
     message: "Too many requests from this device. Please slow down and try again shortly.",
   },
-  skip: (req: Request) => req.method === "OPTIONS" || req.path.startsWith("/uploads/"),
+  skip: (req: Request) => req.method === "OPTIONS" || req.path === "/" || req.path === "/health" || req.path.startsWith("/uploads/"),
 });
 
 /**
