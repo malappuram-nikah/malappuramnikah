@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { ChevronDown, Check, Search } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -103,8 +103,31 @@ export function MultiSelect({
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const containerRef = useRef<HTMLDivElement>(null);
   
   const disabled = isPremium && !isUserPremium;
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+        setQuery("");
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        setQuery("");
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [open]);
 
   const filtered = options.filter(o => o.toLowerCase().includes(query.toLowerCase()));
 
@@ -114,7 +137,7 @@ export function MultiSelect({
   };
 
   return (
-    <div className={`flex flex-col gap-1.5 w-full ${disabled ? 'opacity-50 pointer-events-none' : ''}`}>
+    <div ref={containerRef} className={`flex flex-col gap-1.5 w-full ${disabled ? 'opacity-50 pointer-events-none' : ''}`}>
       <div className="flex justify-between text-xs font-semibold text-gray-700">
         <span className="flex items-center gap-1">
           {title}
@@ -123,21 +146,22 @@ export function MultiSelect({
         {selected.length > 0 && <span className="text-brand-600">{selected.length} selected</span>}
       </div>
       <div className="relative">
-        <button 
+        <button
+          type="button"
           onClick={() => !disabled && setOpen(!open)}
           className="w-full flex items-center justify-between px-3 py-2 bg-gray-50 border border-gray-200 rounded-md text-sm hover:bg-gray-100 hover:border-gray-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all"
         >
           <span className={selected.length ? "text-gray-900 truncate" : "text-gray-400"}>
             {selected.length ? selected.join(", ") : placeholder}
           </span>
-          <ChevronDown className="w-4 h-4 text-gray-400" />
+          <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${open ? "rotate-180" : ""}`} />
         </button>
 
         <AnimatePresence>
           {open && (
             <motion.div 
               initial={{ opacity: 0, y: -5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }}
-              className="absolute z-10 w-full mt-1 bg-white border border-gray-100 rounded-lg shadow-lg shadow-gray-200/50 max-h-60 overflow-hidden flex flex-col"
+              className="absolute z-30 w-full mt-1 bg-white border border-gray-100 rounded-lg shadow-lg shadow-gray-200/50 max-h-60 overflow-hidden flex flex-col"
             >
               <div className="p-2 border-b border-gray-50 flex items-center gap-2 text-gray-400">
                 <Search className="w-4 h-4" />
@@ -188,6 +212,7 @@ export function FilterToggle({
         {description && <span className="text-[10px] text-gray-500">{description}</span>}
       </div>
       <button
+        type="button"
         onClick={() => onChange(!checked)}
         className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-brand-600 focus:ring-offset-2 ${checked ? 'bg-brand-600' : 'bg-gray-200'}`}
       >

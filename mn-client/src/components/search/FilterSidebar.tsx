@@ -32,7 +32,7 @@ export default function FilterSidebar({
 
   const handleApply = () => {
     onApply();
-    if (window.innerWidth < 1024) onClose();
+    onClose();
   };
 
   const handleClear = () => {
@@ -109,8 +109,11 @@ export default function FilterSidebar({
               options={LOCATIONS}
               selected={filters.location || filters.district || []} 
               onChange={v => { 
-                updateFilter("location", v); 
-                updateFilter("district", v); 
+                setFilters((prev: any) => {
+                  const next = { ...prev, location: v };
+                  delete next.district;
+                  return next;
+                });
               }}
             />
           </div>
@@ -130,28 +133,49 @@ export default function FilterSidebar({
             <MultiSelect 
               isPremium isUserPremium={isUserPremium}
               title="Education" placeholder="Any Education"
-              options={["High School", "Diploma", "Bachelor's", "Master's", "Doctorate"]}
+              options={["High School", "Higher Secondary", "Diploma", "Bachelor's", "Master's", "Doctorate"]}
               selected={filters.education || []} onChange={v => updateFilter("education", v)}
             />
 
             <MultiSelect 
               isPremium isUserPremium={isUserPremium}
               title="Profession" placeholder="Any Profession"
-              options={["Software Engineer", "Doctor", "Teacher", "Business", "Government", "Other"]}
+              options={["Software Engineer", "Engineer", "Doctor", "Nurse", "Teacher", "Chartered Accountant", "Banker", "Lawyer", "Digital Marketing", "Business", "Government", "Other"]}
               selected={filters.profession || []} onChange={v => updateFilter("profession", v)}
             />
 
             <MultiSelect 
               isPremium isUserPremium={isUserPremium}
               title="Profession Type" placeholder="Any Type"
-              options={["Private Company", "Government / Public Sector", "Defense / Civil Services", "Business / Self Employed", "Not Working"]}
+              options={["Private Company", "Government / Public Sector", "Defense / Civil Services", "Business / Self Employed", "Student", "Not Working", "Others"]}
               selected={filters.professionType || []} onChange={v => updateFilter("professionType", v)}
             />
 
             <MultiSelect 
               isPremium isUserPremium={isUserPremium}
+              title="Annual Income" placeholder="Any Income"
+              options={["Below 2 Lakhs", "2 - 5 Lakhs", "5 - 10 Lakhs", "10 - 20 Lakhs", "20 - 50 Lakhs", "Above 50 Lakhs", "Prefer not to say"]}
+              selected={filters.annualIncome || []} onChange={v => updateFilter("annualIncome", v)}
+            />
+
+            <MultiSelect 
+              isPremium isUserPremium={isUserPremium}
+              title="Family Type" placeholder="Any Family Type"
+              options={["Nuclear", "Joint", "Extended"]}
+              selected={filters.familyType || []} onChange={v => updateFilter("familyType", v)}
+            />
+
+            <MultiSelect 
+              isPremium isUserPremium={isUserPremium}
+              title="Family Values" placeholder="Any Family Values"
+              options={["Orthodox", "Traditional", "Moderate", "Liberal"]}
+              selected={filters.familyValues || []} onChange={v => updateFilter("familyValues", v)}
+            />
+
+            <MultiSelect 
+              isPremium isUserPremium={isUserPremium}
               title="Financial Status" placeholder="Any Status"
-              options={["Middle Class", "Upper Middle Class", "Rich", "Affluent"]}
+              options={["Lower Middle Class", "Middle Class", "Upper Middle Class", "Rich", "Affluent"]}
               selected={filters.financialStatus || []} onChange={v => updateFilter("financialStatus", v)}
             />
 
@@ -178,6 +202,13 @@ export default function FilterSidebar({
 
             <MultiSelect 
               isPremium isUserPremium={isUserPremium}
+              title="Smoking Habits" placeholder="Any Smoking Habit"
+              options={["No", "Occasionally", "Yes"]}
+              selected={filters.smokingHabits || []} onChange={v => updateFilter("smokingHabits", v)}
+            />
+
+            <MultiSelect 
+              isPremium isUserPremium={isUserPremium}
               title="Drinking Habits" placeholder="Any Drinking Habit"
               options={["No", "Yes", "Occasionally"]}
               selected={filters.drinkingHabits || []} onChange={v => updateFilter("drinkingHabits", v)}
@@ -186,8 +217,15 @@ export default function FilterSidebar({
             <MultiSelect 
               isPremium isUserPremium={isUserPremium}
               title="Religiousness" placeholder="Any Religiousness"
-              options={["Very Religious", "Religious", "Not Religious"]}
+              options={["Very Religious", "Religious", "Moderately Religious", "Not Religious"]}
               selected={filters.religiousness || []} onChange={v => updateFilter("religiousness", v)}
+            />
+
+            <MultiSelect 
+              isPremium isUserPremium={isUserPremium}
+              title="Quran Reading" placeholder="Any Quran Reading"
+              options={["Daily", "Weekly", "Occasionally", "Rarely"]}
+              selected={filters.quranReading || []} onChange={v => updateFilter("quranReading", v)}
             />
 
             <div className={`flex flex-col gap-2 ${!isUserPremium && 'opacity-50 pointer-events-none'}`}>
@@ -202,8 +240,9 @@ export default function FilterSidebar({
               >
                 <option value="">Any</option>
                 <option value="Five Times Daily">Five Times Daily</option>
+                <option value="Most Prayers">Most Prayers</option>
                 <option value="Occasionally">Occasionally</option>
-                <option value="Never">Never</option>
+                <option value="Never">Rarely / Never</option>
               </select>
             </div>
           </div>

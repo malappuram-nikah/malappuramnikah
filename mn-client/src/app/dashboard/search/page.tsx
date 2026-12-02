@@ -100,9 +100,22 @@ export default function SearchPage() {
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const pageRef = useRef(1);
   const isFetchingRef = useRef(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const storedToken = localStorage.getItem("mn_token");
+    if (storedToken) {
+      fetchInterests(storedToken);
+    }
+  }, []);
 
   const loadProfilesPage = useCallback(async (pageToFetch: number, isLoadMore = false) => {
-    if (isFetchingRef.current) return;
+    if (isLoadMore && isFetchingRef.current) return;
+    if (!isLoadMore) {
+      abortControllerRef.current?.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
     isFetchingRef.current = true;
 
     try {
@@ -112,14 +125,11 @@ export default function SearchPage() {
       if (!isLoadMore) setLoading(true);
       else setLoadingMore(true);
 
-      if (!isLoadMore && interests.sent.length === 0) {
-        await fetchInterests(storedToken);
-      }
-
       // Build Query String
       const params = new URLSearchParams();
       params.append("page", String(pageToFetch));
       params.append("limit", "12");
+      params.append("lightweight", "true");
       if (appliedKeyword) params.append("keyword", appliedKeyword);
 
       // Append all filters
@@ -134,11 +144,12 @@ export default function SearchPage() {
       });
 
       const res = await fetch(`${API_URL}/search/profiles?${params.toString()}`, {
-        headers: { "Authorization": `Bearer ${storedToken}` }
+        headers: { "Authorization": `Bearer ${storedToken}` },
+        signal: controller.signal,
       });
       const data = await res.json();
 
-      if (data.success) {
+      if (data.success && !controller.signal.aborted) {
         const mapped = data.data.map((u: any) => {
           const enriched = getEnrichedProfile(u);
           return {
@@ -174,14 +185,18 @@ export default function SearchPage() {
         setTotalProfiles(data.pagination.total);
         setHasNext(data.pagination.hasNext);
       }
-    } catch (e) {
-      console.error("Profiles fetch error:", e);
+    } catch (e: any) {
+      if (e?.name !== "AbortError") {
+        console.error("Profiles fetch error:", e);
+      }
     } finally {
-      setLoading(false);
-      setLoadingMore(false);
-      isFetchingRef.current = false;
+      if (!controller.signal.aborted) {
+        setLoading(false);
+        setLoadingMore(false);
+        isFetchingRef.current = false;
+      }
     }
-  }, [appliedFilters, appliedKeyword, interests.sent.length]);
+  }, [appliedFilters, appliedKeyword]);
 
   const loadNextPage = useCallback(() => {
     if (hasNext && !isFetchingRef.current && !loadingMore && !loading) {
@@ -381,7 +396,7 @@ export default function SearchPage() {
               <p className="text-sm text-gray-500 max-w-xs mx-auto mb-5">
                 We couldn't find any profiles matching your filters. Try broadening your search.
               </p>
-              <button onClick={() => { setFilters({}); setAppliedFilters({}); setKeyword(""); setAppliedKeyword(""); }} className="px-5 py-2 text-sm bg-brand-50 text-brand-700 font-bold rounded-xl hover:bg-brand-100 transition-colors">
+              <button onClick={() => { setFilters({}); setAppliedFilters({}); setKeyword(""); setAppliedKeyword(""); savePreferences({}); }} className="px-5 py-2 text-sm bg-brand-50 text-brand-700 font-bold rounded-xl hover:bg-brand-100 transition-colors">
                 Clear Filters
               </button>
             </div>
