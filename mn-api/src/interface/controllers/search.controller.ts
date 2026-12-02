@@ -13,7 +13,10 @@ export class SearchController {
         return res.status(401).json({ success: false, message: "Unauthorized." });
       }
 
-      const requester = await prisma.user.findUnique({ where: { id: requesterId } });
+      const requester = await prisma.user.findUnique({
+        where: { id: requesterId },
+        select: { id: true, is_premium: true, gender: true }
+      });
       if (!requester) {
         return res.status(404).json({ success: false, message: "Requester not found" });
       }
@@ -45,26 +48,59 @@ export class SearchController {
         filters.gender = reqGender === "male" ? "female" : reqGender === "female" ? "male" : undefined;
       }
 
+      const parseCsvParam = (value: unknown): string[] | undefined => {
+        if (typeof value !== "string") return undefined;
+        const parsed = value.split(",").map((item) => item.trim()).filter(Boolean);
+        return parsed.length > 0 ? parsed : undefined;
+      };
+
       // Arrays
-      if (req.query.country) filters.country = (req.query.country as string).split(",");
-      if (req.query.state) filters.state = (req.query.state as string).split(",");
-      if (req.query.district || req.query.location) {
-        filters.district = ((req.query.district || req.query.location) as string).split(",");
-      }
-      if (req.query.education) filters.education = (req.query.education as string).split(",");
-      if (req.query.profession) filters.profession = (req.query.profession as string).split(",");
-      if (req.query.maritalStatus) filters.maritalStatus = (req.query.maritalStatus as string).split(",");
-      if (req.query.community) filters.community = (req.query.community as string).split(",");
+      const country = parseCsvParam(req.query.country);
+      if (country) filters.country = country;
+      const state = parseCsvParam(req.query.state);
+      if (state) filters.state = state;
+      const district = parseCsvParam(req.query.district || req.query.location);
+      if (district) filters.district = district;
+      const education = parseCsvParam(req.query.education);
+      if (education) filters.education = education;
+      const profession = parseCsvParam(req.query.profession);
+      if (profession) filters.profession = profession;
+      const maritalStatus = parseCsvParam(req.query.maritalStatus);
+      if (maritalStatus) filters.maritalStatus = maritalStatus;
+      const community = parseCsvParam(req.query.community);
+      if (community) filters.community = community;
 
       // Premium Arrays
-      if (req.query.familyStatus) filters.familyStatus = (req.query.familyStatus as string).split(",");
-      if (req.query.financialStatus) filters.financialStatus = (req.query.financialStatus as string).split(",");
-      if (req.query.professionType) filters.professionType = (req.query.professionType as string).split(",");
-      if (req.query.bodyType) filters.bodyType = (req.query.bodyType as string).split(",");
-      if (req.query.ethnicity) filters.ethnicity = (req.query.ethnicity as string).split(",");
-      if (req.query.eatingHabits) filters.eatingHabits = (req.query.eatingHabits as string).split(",");
-      if (req.query.drinkingHabits) filters.drinkingHabits = (req.query.drinkingHabits as string).split(",");
-      if (req.query.religiousness) filters.religiousness = (req.query.religiousness as string).split(",");
+      const familyStatus = parseCsvParam(req.query.familyStatus);
+      if (familyStatus) filters.familyStatus = familyStatus;
+      const familyType = parseCsvParam(req.query.familyType);
+      if (familyType) filters.familyType = familyType;
+      const familyValues = parseCsvParam(req.query.familyValues);
+      if (familyValues) filters.familyValues = familyValues;
+      const financialStatus = parseCsvParam(req.query.financialStatus);
+      if (financialStatus) filters.financialStatus = financialStatus;
+      const professionType = parseCsvParam(req.query.professionType);
+      if (professionType) filters.professionType = professionType;
+      const annualIncome = parseCsvParam(req.query.annualIncome);
+      if (annualIncome) filters.annualIncome = annualIncome;
+      const bodyType = parseCsvParam(req.query.bodyType);
+      if (bodyType) filters.bodyType = bodyType;
+      const appearance = parseCsvParam(req.query.appearance);
+      if (appearance) filters.appearance = appearance;
+      const ethnicity = parseCsvParam(req.query.ethnicity);
+      if (ethnicity) filters.ethnicity = ethnicity;
+      const marriageGoalPlan = parseCsvParam(req.query.marriageGoalPlan);
+      if (marriageGoalPlan) filters.marriageGoalPlan = marriageGoalPlan;
+      const eatingHabits = parseCsvParam(req.query.eatingHabits);
+      if (eatingHabits) filters.eatingHabits = eatingHabits;
+      const smokingHabits = parseCsvParam(req.query.smokingHabits);
+      if (smokingHabits) filters.smokingHabits = smokingHabits;
+      const drinkingHabits = parseCsvParam(req.query.drinkingHabits);
+      if (drinkingHabits) filters.drinkingHabits = drinkingHabits;
+      const religiousness = parseCsvParam(req.query.religiousness);
+      if (religiousness) filters.religiousness = religiousness;
+      const quranReading = parseCsvParam(req.query.quranReading);
+      if (quranReading) filters.quranReading = quranReading;
       
       if (req.query.prayer) filters.prayer = req.query.prayer as string;
       if (req.query.hijab) filters.hijab = req.query.hijab as string;

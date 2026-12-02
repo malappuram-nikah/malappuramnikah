@@ -253,6 +253,9 @@ function EditModal({
                     className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400 bg-gray-50/50 transition-shadow"
                   >
                     <option value="">Select…</option>
+                    {form[f.key] && !f.options.includes(form[f.key]) && (
+                      <option value={form[f.key]}>{form[f.key]}</option>
+                    )}
                     {f.options.map((o) => (
                       <option key={o} value={o}>
                         {o}
@@ -644,36 +647,37 @@ const SECTION_CONFIGS: {
       { key: "age", label: "Age", type: "number" },
       { key: "height", label: "Height (e.g. 5'8\")" },
       { key: "weight", label: "Weight (e.g. 65 kg)" },
-      { key: "maritalStatus", label: "Marital Status", options: ["Never Married", "Divorced", "Widowed", "Awaiting Divorce"] },
+      { key: "maritalStatus", label: "Marital Status", options: ["Never Married", "Divorced", "Nikah Divorce", "Widowed", "Awaiting Divorce"] },
       { key: "presentLocation", label: "Current Location" },
       { key: "motherTongue", label: "Mother Tongue" },
-      { key: "physicalStatus", label: "Physical Status", options: ["Normal", "Differently Abled"] },
+      { key: "physicalStatus", label: "Physical Status", options: ["Normal", "Physically Challenged"] },
+      { key: "appearance", label: "Appearance", options: ["Fair", "Very Fair", "Wheatish", "Dark"] },
       { key: "languagesSpoken", label: "Languages Spoken" },
-      { key: "marriageGoalPlan", label: "Marriage Timeline", options: ["Within 6 months", "Within 1 year", "1–2 years", "No hurry"] },
-      { key: "relocateForPartner", label: "Willing to Relocate?", options: ["Yes", "No", "Maybe"] },
+      { key: "marriageGoalPlan", label: "Marriage Timeline", options: ["Immediate (Within 6 months)", "Short term (Within 1 year)", "Medium term (Within 2 years)", "Flexible / No rush"] },
+      { key: "relocateForPartner", label: "Willing to Relocate?", options: ["Yes, willing to relocate", "No, cannot relocate", "Maybe / Open to discussion", "Only within Kerala", "Only within India"] },
     ],
   },
   {
     title: "Religious Details",
     draftKey: "mn_religious_info_draft",
     fields: [
-      { key: "community", label: "Community / Sect", options: ["Sunni", "Shia", "Mujahid", "Tabligh", "Others"] },
-      { key: "religiousness", label: "Religiousness", options: ["Very Religious", "Moderately Religious", "Not Religious"] },
-      { key: "namaz", label: "Namaz Habits", options: ["5 times a day", "Regularly", "Occasionally", "No"] },
-      { key: "quranReading", label: "Quran Reading", options: ["Hafiz", "Can read with Tajweed", "Can read", "Learning", "No"] },
+      { key: "community", label: "Community / Sect", options: ["Sunni", "Mujahid", "Jamaat-e-Islami", "Shia", "Tabligh", "Other"] },
+      { key: "religiousness", label: "Religiousness", options: ["Very Religious", "Religious", "Moderately Religious", "Not Religious"] },
+      { key: "namaz", label: "Namaz Habits", options: ["Five Times Daily", "Most Prayers", "Occasionally", "Rarely"] },
+      { key: "quranReading", label: "Quran Reading", options: ["Daily", "Weekly", "Occasionally", "Rarely"] },
     ],
   },
   {
     title: "Professional Details",
     draftKey: "mn_professional_info_draft",
     fields: [
-      { key: "education", label: "Education", options: ["High School", "Higher Secondary", "Diploma", "Bachelors", "Masters", "PhD", "Others"] },
+      { key: "education", label: "Education", options: ["B.Tech", "MBBS", "MBA", "UG Degree", "M.Tech", "PG Degree", "Ph.D", "Diploma", "High School", "Higher Secondary", "Others"] },
       { key: "customEducation", label: "Education (if Others)" },
       { key: "educationalInstitution", label: "Educational Institution", span: true },
-      { key: "professionType", label: "Profession Type", options: ["Private", "Government", "Business", "Self-Employed", "Student", "Homemaker", "Not Working"] },
+      { key: "professionType", label: "Profession Type", options: ["Private Sector", "Government Sector", "Business / Entrepreneur", "Self Employed", "Not Working", "Student", "Others"] },
       { key: "profession", label: "Job Title" },
       { key: "companyName", label: "Company / Organisation" },
-      { key: "annualIncome", label: "Annual Income", options: ["< ₹2L", "₹2L–5L", "₹5L–10L", "₹10L–25L", "₹25L–50L", "> ₹50L"] },
+      { key: "annualIncome", label: "Annual Income", options: ["Below 2 Lakhs", "2 - 5 Lakhs", "5 - 10 Lakhs", "10 - 20 Lakhs", "20 - 50 Lakhs", "Above 50 Lakhs", "Prefer not to say"] },
     ],
   },
   {
@@ -681,8 +685,8 @@ const SECTION_CONFIGS: {
     draftKey: "mn_family_details_draft",
     fields: [
       { key: "familyType", label: "Family Type", options: ["Nuclear", "Joint", "Extended"] },
-      { key: "familyValues", label: "Family Values", options: ["Very Traditional", "Traditional", "Moderate", "Liberal"] },
-      { key: "financialStatus", label: "Financial Status", options: ["Affluent", "Upper Middle Class", "Middle Class", "Lower Middle Class"] },
+      { key: "familyValues", label: "Family Values", options: ["Orthodox", "Traditional", "Moderate", "Liberal"] },
+      { key: "financialStatus", label: "Financial Status", options: ["Rich", "Affluent", "Upper Middle Class", "Middle Class", "Lower Middle Class", "Poor"] },
       { key: "fatherOccupation", label: "Father's Occupation" },
       { key: "motherOccupation", label: "Mother's Occupation" },
       { key: "siblingsCount", label: "Number of Siblings", type: "number" },
@@ -804,6 +808,7 @@ export default function MyProfilePage() {
             location: data.presentLocation,
             motherTongue: data.motherTongue,
             physicalStatus: data.physicalStatus,
+            appearance: data.appearance,
             languagesSpoken: data.languagesSpoken,
             marriageGoalPlan: data.marriageGoalPlan,
             relocateForPartner: data.relocateForPartner,
@@ -815,9 +820,10 @@ export default function MyProfilePage() {
             quranReading: data.quranReading,
           },
           mn_professional_info_draft: {
-            education: data.customEducation || data.education,
+            education: (data.education === "Others" && data.customEducation) ? data.customEducation : data.education,
             educationalInstitution: data.educationalInstitution,
             profession: data.profession,
+            professionType: data.professionType,
             companyName: data.companyName,
             annualIncome: data.annualIncome,
           },

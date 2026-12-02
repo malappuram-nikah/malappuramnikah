@@ -1,5 +1,26 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../prisma/prisamClient";
+import {
+  buildAnnualIncomeCondition,
+  buildAppearanceCondition,
+  buildCommunityCondition,
+  buildDistrictCondition,
+  buildEducationCondition,
+  buildFamilyTypeCondition,
+  buildFamilyValuesCondition,
+  buildFinancialStatusCondition,
+  buildHabitsCondition,
+  buildKeywordCondition,
+  buildMaritalStatusCondition,
+  buildMarriageGoalPlanCondition,
+  buildPrayerCondition,
+  buildProfessionCondition,
+  buildProfessionTypeCondition,
+  buildQuranReadingCondition,
+  buildReligiousnessCondition,
+  getAgeExpr,
+  getHeightCmExpr,
+} from "./searchFilterHelpers";
 
 export interface SearchFilters {
   page?: number;
@@ -28,15 +49,20 @@ export interface SearchFilters {
   hideInterested?: boolean;
   // Premium filters
   familyStatus?: string[];
+  familyType?: string[];
+  familyValues?: string[];
   financialStatus?: string[];
   professionType?: string[];
+  annualIncome?: string[];
   bodyType?: string[];
   appearance?: string[];
   ethnicity?: string[];
   marriageGoalPlan?: string[];
   eatingHabits?: string[];
+  smokingHabits?: string[];
   drinkingHabits?: string[];
   religiousness?: string[];
+  quranReading?: string[];
   prayer?: string;
   hijab?: string;
   beard?: string;
@@ -77,7 +103,8 @@ export class SearchRepository {
     }
 
     if (filters.community && filters.community.length > 0) {
-      conditions.push(Prisma.sql`u.cast IN (${Prisma.join(filters.community)})`);
+      const cond = buildCommunityCondition(filters.community);
+      if (cond) conditions.push(cond);
     }
 
     if (filters.recentLogin) {
@@ -102,134 +129,124 @@ export class SearchRepository {
       )`);
     }
 
-    // JSON Filters & Core Fields
-    // Age: Dynamically calculated from u.dob, with fallback to JSON age fields
-    if (filters.ageMin !== undefined) {
-      conditions.push(Prisma.sql`
-        COALESCE(
-          CASE
-            WHEN u.dob ~ '^\\d{4}-\\d{2}-\\d{2}' THEN EXTRACT(YEAR FROM age(CURRENT_DATE, TO_DATE(SUBSTRING(u.dob FROM 1 FOR 10), 'YYYY-MM-DD')))
-            WHEN u.dob ~ '^\\d{2}[/-]\\d{2}[/-]\\d{4}' THEN EXTRACT(YEAR FROM age(CURRENT_DATE, TO_DATE(SUBSTRING(u.dob FROM 1 FOR 10), 'DD-MM-YYYY')))
-            WHEN u.dob ~ '^\\d{4}' THEN EXTRACT(YEAR FROM CURRENT_DATE) - SUBSTRING(u.dob FROM '^\\d{4}')::INTEGER
-            ELSE NULL
-          END,
-          CASE
-            WHEN (u.profile_details->'mn_basic_details_draft'->>'age') ~ '^\\d+$'
-            THEN (u.profile_details->'mn_basic_details_draft'->>'age')::INTEGER
-            ELSE NULL
-          END,
-          CASE
-            WHEN (u.profile_details->'basicDetails'->>'age') ~ '^\\d+$'
-            THEN (u.profile_details->'basicDetails'->>'age')::INTEGER
-            ELSE NULL
-          END
-        ) >= ${filters.ageMin}
-      `);
-    }
-    if (filters.ageMax !== undefined) {
-      conditions.push(Prisma.sql`
-        COALESCE(
-          CASE
-            WHEN u.dob ~ '^\\d{4}-\\d{2}-\\d{2}' THEN EXTRACT(YEAR FROM age(CURRENT_DATE, TO_DATE(SUBSTRING(u.dob FROM 1 FOR 10), 'YYYY-MM-DD')))
-            WHEN u.dob ~ '^\\d{2}[/-]\\d{2}[/-]\\d{4}' THEN EXTRACT(YEAR FROM age(CURRENT_DATE, TO_DATE(SUBSTRING(u.dob FROM 1 FOR 10), 'DD-MM-YYYY')))
-            WHEN u.dob ~ '^\\d{4}' THEN EXTRACT(YEAR FROM CURRENT_DATE) - SUBSTRING(u.dob FROM '^\\d{4}')::INTEGER
-            ELSE NULL
-          END,
-          CASE
-            WHEN (u.profile_details->'mn_basic_details_draft'->>'age') ~ '^\\d+$'
-            THEN (u.profile_details->'mn_basic_details_draft'->>'age')::INTEGER
-            ELSE NULL
-          END,
-          CASE
-            WHEN (u.profile_details->'basicDetails'->>'age') ~ '^\\d+$'
-            THEN (u.profile_details->'basicDetails'->>'age')::INTEGER
-            ELSE NULL
-          END
-        ) <= ${filters.ageMax}
-      `);
+    if (filters.keyword) {
+      const cond = buildKeywordCondition(filters.keyword);
+      if (cond) conditions.push(cond);
     }
 
-    // Height
-    if (filters.heightMin !== undefined) {
-      conditions.push(Prisma.sql`
-        CASE 
-          WHEN (u.profile_details->'mn_basic_details_draft'->>'height') ~ '^\\d+' 
-          THEN CAST(SUBSTRING(u.profile_details->'mn_basic_details_draft'->>'height' FROM '^\\d+') AS INTEGER)
-          ELSE NULL 
-        END >= ${filters.heightMin}
-      `);
+    // JSON Filters & Core Fields
+    // Age: Dynamically calculated from u.dob, with fallback to JSON age fields
+    const ageExpr = getAgeExpr();
+    if (filters.ageMin !== undefined && !Number.isNaN(filters.ageMin)) {
+      conditions.push(Prisma.sql`${ageExpr} >= ${filters.ageMin}`);
     }
-    if (filters.heightMax !== undefined) {
-      conditions.push(Prisma.sql`
-        CASE 
-          WHEN (u.profile_details->'mn_basic_details_draft'->>'height') ~ '^\\d+' 
-          THEN CAST(SUBSTRING(u.profile_details->'mn_basic_details_draft'->>'height' FROM '^\\d+') AS INTEGER)
-          ELSE NULL 
-        END <= ${filters.heightMax}
-      `);
+    if (filters.ageMax !== undefined && !Number.isNaN(filters.ageMax)) {
+      conditions.push(Prisma.sql`${ageExpr} <= ${filters.ageMax}`);
+    }
+
+    // Height (extracted in cm from e.g. "5'5\" (165 cm)", "165 cm", "165", or "5'8\"")
+    const heightCmExpr = getHeightCmExpr();
+    if (filters.heightMin !== undefined && !Number.isNaN(filters.heightMin)) {
+      conditions.push(Prisma.sql`${heightCmExpr} >= ${filters.heightMin}`);
+    }
+    if (filters.heightMax !== undefined && !Number.isNaN(filters.heightMax)) {
+      conditions.push(Prisma.sql`${heightCmExpr} <= ${filters.heightMax}`);
     }
 
     // Marital Status
     if (filters.maritalStatus && filters.maritalStatus.length > 0) {
-      conditions.push(Prisma.sql`u.profile_details->'mn_basic_details_draft'->>'maritalStatus' IN (${Prisma.join(filters.maritalStatus)})`);
+      const cond = buildMaritalStatusCondition(filters.maritalStatus);
+      if (cond) conditions.push(cond);
     }
 
     // District / Location filter
     if (filters.district && filters.district.length > 0) {
-      const lowerLocations = filters.district.map(loc => loc.toLowerCase());
-      conditions.push(Prisma.sql`(LOWER(u.location) IN (${Prisma.join(lowerLocations)}) OR LOWER(u.profile_details->'mn_basic_details_draft'->>'location') IN (${Prisma.join(lowerLocations)}))`);
+      const cond = buildDistrictCondition(filters.district);
+      if (cond) conditions.push(cond);
     }
 
-    // Education
-    if (filters.education && filters.education.length > 0) {
-      conditions.push(Prisma.sql`u.profile_details->'mn_professional_info_draft'->>'highestEducation' IN (${Prisma.join(filters.education)})`);
-    }
-
-    // Profession
-    if (filters.profession && filters.profession.length > 0) {
-      conditions.push(Prisma.sql`u.profile_details->'mn_professional_info_draft'->>'profession' IN (${Prisma.join(filters.profession)})`);
-    }
-
-    // Premium Filters
+    // Premium Filters (only applied for premium users)
     if (filters.isPremiumUser) {
-      if (filters.familyStatus && filters.familyStatus.length > 0) {
-        conditions.push(Prisma.sql`u.profile_details->'mn_family_details_draft'->>'familyStatus' IN (${Prisma.join(filters.familyStatus)})`);
+      // Education (matches mn_professional_info_draft.education + fallback highestEducation/customEducation)
+      if (filters.education && filters.education.length > 0) {
+        const cond = buildEducationCondition(filters.education);
+        if (cond) conditions.push(cond);
+      }
+      // Profession
+      if (filters.profession && filters.profession.length > 0) {
+        const cond = buildProfessionCondition(filters.profession);
+        if (cond) conditions.push(cond);
+      }
+      const familyTypeValues = filters.familyType?.length ? filters.familyType : filters.familyStatus;
+      if (familyTypeValues && familyTypeValues.length > 0) {
+        const cond = buildFamilyTypeCondition(familyTypeValues);
+        if (cond) conditions.push(cond);
+      }
+      if (filters.familyValues && filters.familyValues.length > 0) {
+        const cond = buildFamilyValuesCondition(filters.familyValues);
+        if (cond) conditions.push(cond);
       }
       if (filters.financialStatus && filters.financialStatus.length > 0) {
-        conditions.push(Prisma.sql`u.profile_details->'mn_family_details_draft'->>'financialStatus' IN (${Prisma.join(filters.financialStatus)})`);
+        const cond = buildFinancialStatusCondition(filters.financialStatus);
+        if (cond) conditions.push(cond);
       }
       if (filters.professionType && filters.professionType.length > 0) {
-        conditions.push(Prisma.sql`u.profile_details->'mn_professional_info_draft'->>'professionType' IN (${Prisma.join(filters.professionType)})`);
+        const cond = buildProfessionTypeCondition(filters.professionType);
+        if (cond) conditions.push(cond);
+      }
+      if (filters.annualIncome && filters.annualIncome.length > 0) {
+        const cond = buildAnnualIncomeCondition(filters.annualIncome);
+        if (cond) conditions.push(cond);
       }
       if (filters.bodyType && filters.bodyType.length > 0) {
-        conditions.push(Prisma.sql`u.profile_details->'mn_basic_details_draft'->>'bodyType' IN (${Prisma.join(filters.bodyType)})`);
+        const lowerBody = filters.bodyType.map((v) => v.trim().toLowerCase()).filter(Boolean);
+        if (lowerBody.length > 0) {
+          conditions.push(Prisma.sql`LOWER(TRIM(COALESCE(u.profile_details->'mn_basic_details_draft'->>'bodyType', ''))) IN (${Prisma.join(lowerBody)})`);
+        }
       }
       if (filters.appearance && filters.appearance.length > 0) {
-        conditions.push(Prisma.sql`(u.profile_details->'mn_basic_details_draft'->>'appearance' IN (${Prisma.join(filters.appearance)}) OR u.profile_details->'basicDetails'->>'appearance' IN (${Prisma.join(filters.appearance)}))`);
+        const cond = buildAppearanceCondition(filters.appearance);
+        if (cond) conditions.push(cond);
       }
       if (filters.ethnicity && filters.ethnicity.length > 0) {
-        conditions.push(Prisma.sql`u.profile_details->'mn_religious_info_draft'->>'ethnicity' IN (${Prisma.join(filters.ethnicity)})`);
+        const lowerEth = filters.ethnicity.map((v) => v.trim().toLowerCase()).filter(Boolean);
+        if (lowerEth.length > 0) {
+          conditions.push(Prisma.sql`LOWER(TRIM(COALESCE(u.profile_details->'mn_religious_info_draft'->>'ethnicity', ''))) IN (${Prisma.join(lowerEth)})`);
+        }
       }
       if (filters.marriageGoalPlan && filters.marriageGoalPlan.length > 0) {
-        conditions.push(Prisma.sql`(u.profile_details->'mn_basic_details_draft'->>'marriageGoalPlan' IN (${Prisma.join(filters.marriageGoalPlan)}) OR u.profile_details->'basicDetails'->>'marriageGoalPlan' IN (${Prisma.join(filters.marriageGoalPlan)}))`);
+        const cond = buildMarriageGoalPlanCondition(filters.marriageGoalPlan);
+        if (cond) conditions.push(cond);
       }
       if (filters.eatingHabits && filters.eatingHabits.length > 0) {
-        conditions.push(Prisma.sql`u.profile_details->'mn_basic_details_draft'->>'eatingHabits' IN (${Prisma.join(filters.eatingHabits)})`);
+        const cond = buildHabitsCondition("eatingHabits", filters.eatingHabits);
+        if (cond) conditions.push(cond);
+      }
+      if (filters.smokingHabits && filters.smokingHabits.length > 0) {
+        const cond = buildHabitsCondition("smokingHabits", filters.smokingHabits);
+        if (cond) conditions.push(cond);
       }
       if (filters.drinkingHabits && filters.drinkingHabits.length > 0) {
-        conditions.push(Prisma.sql`u.profile_details->'mn_basic_details_draft'->>'drinkingHabits' IN (${Prisma.join(filters.drinkingHabits)})`);
+        const cond = buildHabitsCondition("drinkingHabits", filters.drinkingHabits);
+        if (cond) conditions.push(cond);
       }
       if (filters.religiousness && filters.religiousness.length > 0) {
-        conditions.push(Prisma.sql`u.profile_details->'mn_religious_info_draft'->>'religiousness' IN (${Prisma.join(filters.religiousness)})`);
+        const cond = buildReligiousnessCondition(filters.religiousness);
+        if (cond) conditions.push(cond);
+      }
+      if (filters.quranReading && filters.quranReading.length > 0) {
+        const cond = buildQuranReadingCondition(filters.quranReading);
+        if (cond) conditions.push(cond);
       }
       if (filters.prayer) {
-        conditions.push(Prisma.sql`u.profile_details->'mn_religious_info_draft'->>'namaz' = ${filters.prayer}`);
+        const cond = buildPrayerCondition(filters.prayer);
+        if (cond) conditions.push(cond);
       }
       if (filters.hijab) {
-        conditions.push(Prisma.sql`u.profile_details->'mn_religious_info_draft'->>'hijab' = ${filters.hijab}`);
+        conditions.push(Prisma.sql`LOWER(TRIM(COALESCE(u.profile_details->'mn_religious_info_draft'->>'hijab', ''))) = LOWER(TRIM(${filters.hijab}))`);
       }
       if (filters.beard) {
-        conditions.push(Prisma.sql`u.profile_details->'mn_religious_info_draft'->>'beard' = ${filters.beard}`);
+        conditions.push(Prisma.sql`LOWER(TRIM(COALESCE(u.profile_details->'mn_religious_info_draft'->>'beard', ''))) = LOWER(TRIM(${filters.beard}))`);
       }
     }
 
@@ -242,33 +259,9 @@ export class SearchRepository {
     } else if (filters.sortBy === "premium_first") {
       orderByClause = Prisma.sql`ORDER BY u.is_premium DESC, u.created_at DESC`;
     } else if (filters.sortBy === "age_asc") {
-      orderByClause = Prisma.sql`ORDER BY COALESCE(
-        CASE
-          WHEN u.dob ~ '^\\d{4}-\\d{2}-\\d{2}' THEN EXTRACT(YEAR FROM age(CURRENT_DATE, TO_DATE(SUBSTRING(u.dob FROM 1 FOR 10), 'YYYY-MM-DD')))
-          WHEN u.dob ~ '^\\d{2}[/-]\\d{2}[/-]\\d{4}' THEN EXTRACT(YEAR FROM age(CURRENT_DATE, TO_DATE(SUBSTRING(u.dob FROM 1 FOR 10), 'DD-MM-YYYY')))
-          WHEN u.dob ~ '^\\d{4}' THEN EXTRACT(YEAR FROM CURRENT_DATE) - SUBSTRING(u.dob FROM '^\\d{4}')::INTEGER
-          ELSE NULL
-        END,
-        CASE
-          WHEN (u.profile_details->'mn_basic_details_draft'->>'age') ~ '^\\d+$'
-          THEN (u.profile_details->'mn_basic_details_draft'->>'age')::INTEGER
-          ELSE NULL
-        END
-      ) ASC NULLS LAST`;
+      orderByClause = Prisma.sql`ORDER BY ${ageExpr} ASC NULLS LAST`;
     } else if (filters.sortBy === "age_desc") {
-      orderByClause = Prisma.sql`ORDER BY COALESCE(
-        CASE
-          WHEN u.dob ~ '^\\d{4}-\\d{2}-\\d{2}' THEN EXTRACT(YEAR FROM age(CURRENT_DATE, TO_DATE(SUBSTRING(u.dob FROM 1 FOR 10), 'YYYY-MM-DD')))
-          WHEN u.dob ~ '^\\d{2}[/-]\\d{2}[/-]\\d{4}' THEN EXTRACT(YEAR FROM age(CURRENT_DATE, TO_DATE(SUBSTRING(u.dob FROM 1 FOR 10), 'DD-MM-YYYY')))
-          WHEN u.dob ~ '^\\d{4}' THEN EXTRACT(YEAR FROM CURRENT_DATE) - SUBSTRING(u.dob FROM '^\\d{4}')::INTEGER
-          ELSE NULL
-        END,
-        CASE
-          WHEN (u.profile_details->'mn_basic_details_draft'->>'age') ~ '^\\d+$'
-          THEN (u.profile_details->'mn_basic_details_draft'->>'age')::INTEGER
-          ELSE NULL
-        END
-      ) DESC NULLS LAST`;
+      orderByClause = Prisma.sql`ORDER BY ${ageExpr} DESC NULLS LAST`;
     }
 
     let profileDetailsSelect = Prisma.sql`u.profile_details`;
@@ -276,16 +269,20 @@ export class SearchRepository {
       profileDetailsSelect = Prisma.sql`
         jsonb_build_object(
           'mn_basic_details_draft', u.profile_details->'mn_basic_details_draft',
+          'mn_religious_info_draft', u.profile_details->'mn_religious_info_draft',
+          'mn_professional_info_draft', u.profile_details->'mn_professional_info_draft',
+          'mn_family_details_draft', u.profile_details->'mn_family_details_draft',
+          'mn_habits_draft', u.profile_details->'mn_habits_draft',
           'mn_profile_photos_draft', u.profile_details->'mn_profile_photos_draft',
-          'mn_career_details_draft', u.profile_details->'mn_career_details_draft',
-          'mn_religious_info_draft', u.profile_details->'mn_religious_info_draft'
+          'privacy_settings', u.profile_details->'privacy_settings'
         ) as profile_details
       `;
     }
 
     const query = Prisma.sql`
       SELECT u.id, u.uuid, u.dob, u.first_name, u.last_name, u.gender, u.cast, u.location, 
-             u.status, u.is_premium, u.kyc_status, u.last_login, ${profileDetailsSelect}, u.created_at
+             u.status, u.is_premium, u.kyc_status, u.last_login, ${profileDetailsSelect}, u.created_at,
+             COUNT(*) OVER() as __total_count
       FROM "user" u
       ${whereClause}
       ${orderByClause}
@@ -299,12 +296,15 @@ export class SearchRepository {
     `;
 
     try {
-      const [users, totalResult] = await Promise.all([
-        prisma.$queryRaw(query) as Promise<any[]>,
-        prisma.$queryRaw(countQuery) as Promise<any[]>
-      ]);
+      const rawUsers = await prisma.$queryRaw(query) as any[];
+      let total = rawUsers.length > 0 ? Number(rawUsers[0].__total_count || 0) : 0;
 
-      const total = Number(totalResult[0]?.total || 0);
+      if (rawUsers.length === 0 && offset > 0) {
+        const totalResult = await prisma.$queryRaw(countQuery) as any[];
+        total = Number(totalResult[0]?.total || 0);
+      }
+
+      const users = rawUsers.map(({ __total_count, ...rest }) => rest);
 
       return {
         data: users,
