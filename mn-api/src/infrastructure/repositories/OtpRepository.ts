@@ -34,8 +34,25 @@ export class OtpRepository implements IOtpRepository {
     const isEmail = clean.includes("@");
 
     if (isEmail) {
+      const cleanLower = clean.toLowerCase();
       return prisma.user.findFirst({
-        where: { email: { equals: clean.toLowerCase(), mode: "insensitive" } },
+        where: {
+          OR: [
+            { email: { equals: cleanLower, mode: "insensitive" } },
+            {
+              profile_details: {
+                path: ["mn_basic_details_draft", "email"],
+                equals: cleanLower,
+              },
+            },
+            {
+              profile_details: {
+                path: ["mn_basic_details_draft", "email"],
+                equals: clean,
+              },
+            },
+          ],
+        },
         select: { id: true, mobile_number: true, email: true, first_name: true, last_name: true, status: true, profile_details: true },
       });
     }

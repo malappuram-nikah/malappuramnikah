@@ -24,6 +24,11 @@ export class RegisterUser {
             }
         }
 
+        if (typeof data.email === "string") {
+            const trimmedEmail = data.email.trim().toLowerCase();
+            data.email = trimmedEmail || undefined;
+        }
+
         this.validateInput(data);
         console.log('Validated data:', data);
 

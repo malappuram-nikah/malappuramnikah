@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { motion, AnimatePresence } from "framer-motion";
-import { Mail, KeyRound, Lock, Eye, EyeOff, ArrowLeft, ArrowRight, CheckCircle2, ShieldCheck, RefreshCw, Loader2 } from "lucide-react";
+import { Mail, KeyRound, Lock, Eye, EyeOff, ArrowLeft, ArrowRight, CheckCircle2, ShieldCheck, Loader2, MessageSquare } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { API_URL } from "@/lib/config";
 
@@ -18,6 +18,10 @@ export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [canonicalEmail, setCanonicalEmail] = useState("");
   const [canonicalIdentifier, setCanonicalIdentifier] = useState("");
+  const [resetChannel, setResetChannel] = useState<"EMAIL" | "WHATSAPP">("EMAIL");
+  const [maskedRecipient, setMaskedRecipient] = useState("");
+  const [showResendEmailPrompt, setShowResendEmailPrompt] = useState(false);
+  const [resendEmailValue, setResendEmailValue] = useState("");
   const [otp, setOtp] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -28,7 +32,6 @@ export default function ForgotPasswordPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-  const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
 
   // Resend timer countdown
   const [resendTimer, setResendTimer] = useState(0);
@@ -51,27 +54,28 @@ export default function ForgotPasswordPage() {
 
     setIsLoading(true);
     setError(null);
-    setDevOtpHint(null);
 
     try {
       const res = await fetch(`${API_URL}/user/forgot-password`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim() }),
+        body: JSON.stringify({ email: email.trim(), channel: resetChannel }),
       });
 
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        throw new Error(data.message || "Failed to send reset code. Please check your email.");
+        throw new Error(data.message || "Failed to send reset code. Please check your details.");
       }
 
-      setSuccessMsg(data.message || "Verification code sent to your email.");
+      setSuccessMsg(data.message || "Verification code sent.");
+      if (data.channel === "WHATSAPP" || data.channel === "EMAIL") {
+        setResetChannel(data.channel);
+      }
+      if (data.maskedRecipient) setMaskedRecipient(data.maskedRecipient);
       if (data.email) setCanonicalEmail(data.email);
       if (data.identifier) setCanonicalIdentifier(data.identifier);
-      if (data.devOtp) {
-        setDevOtpHint(data.devOtp);
-      }
+      setShowResendEmailPrompt(false);
       setResendTimer(60);
       setStep(2);
     } catch (err: any) {
@@ -85,7 +89,7 @@ export default function ForgotPasswordPage() {
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!otp || otp.trim().length < 4) {
-      setError("Please enter the verification code sent to your email.");
+      setError("Please enter the verification code.");
       return;
     }
     
@@ -101,6 +105,7 @@ export default function ForgotPasswordPage() {
           identifier: targetInput,
           email: targetInput,
           otp: otp.trim(),
+          channel: resetChannel,
         }),
       });
 
@@ -146,6 +151,7 @@ export default function ForgotPasswordPage() {
           email: targetInput,
           otp: otp.trim(),
           newPassword: newPassword.trim(),
+          channel: resetChannel,
         }),
       });
 
@@ -163,27 +169,50 @@ export default function ForgotPasswordPage() {
     }
   };
 
-  // Resend OTP trigger
-  const handleResend = async () => {
-    if (resendTimer > 0) return;
+  // Resend OTP trigger via chosen channel (WhatsApp or Email)
+  const handleResend = async (targetChannel: "EMAIL" | "WHATSAPP" = resetChannel, explicitEmail?: string) => {
+    const isSwitchingChannel = targetChannel !== resetChannel;
+    if (!isSwitchingChannel && resendTimer > 0) return;
+    if (targetChannel === "EMAIL" && explicitEmail !== undefined && !explicitEmail.trim()) {
+      setError("Please enter your email address.");
+      return;
+    }
+
     setIsLoading(true);
     setError(null);
-    setDevOtpHint(null);
 
     try {
       const targetInput = canonicalIdentifier || canonicalEmail || email.trim();
+      const providedEmail = (explicitEmail ?? (resendEmailValue || canonicalEmail || (email.includes("@") ? email : ""))).trim();
       const res = await fetch(`${API_URL}/user/forgot-password`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: targetInput }),
+        body: JSON.stringify({
+          identifier: targetInput,
+          email: providedEmail || targetInput,
+          channel: targetChannel,
+        }),
       });
 
       const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || "Failed to resend OTP.");
+      if (!res.ok || !data.success) {
+        if (targetChannel === "EMAIL" && /enter your email/i.test(data.message || "")) {
+          setShowResendEmailPrompt(true);
+        }
+        throw new Error(data.message || "Failed to resend OTP.");
+      }
 
-      setSuccessMsg("A new verification code has been sent to your email.");
+      setResetChannel(targetChannel);
+      setShowResendEmailPrompt(false);
+      if (data.maskedRecipient) setMaskedRecipient(data.maskedRecipient);
       if (data.email) setCanonicalEmail(data.email);
-      if (data.devOtp) setDevOtpHint(data.devOtp);
+      setOtp("");
+      setSuccessMsg(
+        data.message ||
+          (targetChannel === "WHATSAPP"
+            ? "A new verification code has been sent to your WhatsApp."
+            : "A new verification code has been sent to your email.")
+      );
       setResendTimer(60);
     } catch (err: any) {
       setError(err.message || "Failed to resend verification code.");
@@ -255,17 +284,6 @@ export default function ForgotPasswordPage() {
               <span>{successMsg}</span>
             </motion.div>
           )}
-
-          {devOtpHint && (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="mb-6 p-3 bg-amber-50 text-amber-900 text-xs rounded-xl border border-amber-200 flex items-center justify-between"
-            >
-              <span>🔑 Verification Code:</span>
-              <span className="font-mono font-bold text-sm tracking-wider bg-amber-200/80 px-2 py-0.5 rounded text-amber-950">{devOtpHint}</span>
-            </motion.div>
-          )}
         </AnimatePresence>
 
         {/* ─── STEP 1: Enter Email ─── */}
@@ -322,9 +340,14 @@ export default function ForgotPasswordPage() {
         {/* ─── STEP 2: Verify OTP Code ─── */}
         {step === 2 && (
           <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
-            <h1 className="text-2xl font-bold font-playfair text-gray-900 mb-2">Check Your Email</h1>
+            <h1 className="text-2xl font-bold font-playfair text-gray-900 mb-2">
+              {resetChannel === "WHATSAPP" ? "Check Your WhatsApp" : "Check Your Email"}
+            </h1>
             <p className="text-xs text-gray-500 mb-6 leading-relaxed">
-              We sent a 6-digit verification code to <span className="font-semibold text-gray-900">{email}</span>.
+              We sent a 6-digit verification code via {resetChannel === "WHATSAPP" ? "WhatsApp" : "Email"} to{" "}
+              <span className="font-semibold text-gray-900">
+                {maskedRecipient || (resetChannel === "EMAIL" ? (canonicalEmail || email) : email)}
+              </span>.
             </p>
 
             <form onSubmit={handleVerifyOtp} className="space-y-5">
@@ -363,24 +386,71 @@ export default function ForgotPasswordPage() {
               </button>
             </form>
 
-            <div className="mt-6 flex items-center justify-between text-xs">
-              <button
-                onClick={() => setStep(1)}
-                className="text-gray-500 hover:text-gray-700 flex items-center gap-1 font-semibold"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" /> Change Email
-              </button>
+            <div className="mt-6 pt-4 border-t border-gray-100 space-y-3">
+              <div className="flex items-center justify-between text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStep(1);
+                    setShowResendEmailPrompt(false);
+                    setError(null);
+                  }}
+                  className="text-gray-500 hover:text-gray-700 flex items-center gap-1 font-semibold"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" /> Change Account
+                </button>
+                <span className="text-[11px] font-medium text-gray-500">Resend code via:</span>
+              </div>
 
-              <button
-                onClick={handleResend}
-                disabled={resendTimer > 0 || isLoading}
-                className={`flex items-center gap-1.5 font-bold ${
-                  resendTimer > 0 ? "text-gray-400 cursor-not-allowed" : "text-brand-600 hover:underline"
-                }`}
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
-                {resendTimer > 0 ? `Resend in ${resendTimer}s` : "Resend Code"}
-              </button>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => handleResend("WHATSAPP")}
+                  disabled={isLoading || (resetChannel === "WHATSAPP" && resendTimer > 0)}
+                  className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                    resetChannel === "WHATSAPP" && resendTimer > 0
+                      ? "bg-gray-50 border-gray-200 text-gray-400 cursor-not-allowed"
+                      : "bg-emerald-50/70 border-emerald-200 text-emerald-700 hover:bg-emerald-100"
+                  }`}
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  {resetChannel === "WHATSAPP" && resendTimer > 0 ? `WhatsApp (${resendTimer}s)` : "WhatsApp"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleResend("EMAIL")}
+                  disabled={isLoading || (resetChannel === "EMAIL" && resendTimer > 0)}
+                  className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                    resetChannel === "EMAIL" && resendTimer > 0
+                      ? "bg-gray-50 border-gray-200 text-gray-400 cursor-not-allowed"
+                      : "bg-brand-50/70 border-brand-200 text-brand-700 hover:bg-brand-100"
+                  }`}
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  {resetChannel === "EMAIL" && resendTimer > 0 ? `Email (${resendTimer}s)` : "Email"}
+                </button>
+              </div>
+
+              {showResendEmailPrompt && (
+                <div className="flex gap-2">
+                  <input
+                    type="email"
+                    value={resendEmailValue}
+                    onChange={(e) => setResendEmailValue(e.target.value)}
+                    placeholder="Enter email address for reset code"
+                    className="flex-1 px-3 py-2 rounded-xl border border-gray-200 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleResend("EMAIL", resendEmailValue)}
+                    disabled={isLoading || !resendEmailValue.trim()}
+                    className="px-3.5 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold hover:bg-brand-700 disabled:opacity-50"
+                  >
+                    Send
+                  </button>
+                </div>
+              )}
             </div>
           </motion.div>
         )}

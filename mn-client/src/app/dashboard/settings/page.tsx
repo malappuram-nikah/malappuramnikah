@@ -509,7 +509,7 @@ export default function SettingsPage() {
       const response = await fetch(`${API_URL}/otp/resend-otp`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phoneNumber: mobile })
+        body: JSON.stringify({ phoneNumber: mobile, channel: "WHATSAPP" })
       });
       const data = await response.json();
       if (!response.ok || data.success === false) {
@@ -536,6 +536,7 @@ export default function SettingsPage() {
           phoneNumber: mobile,
           otpCode: mobileOtp.split(""),
           userId: userId,
+          channel: "WHATSAPP",
         })
       });
 
@@ -904,11 +905,13 @@ export default function SettingsPage() {
                           Cancel
                         </button>
                       </div>
-                      <IdentityVerificationForm 
+                      <IdentityVerificationForm
                         isWizard={false}
-                        onSuccess={() => {
+                        inModal
+                        initialShowForm
+                        onSuccess={async () => {
                           setShowKycUpload(false);
-                          refreshUser();
+                          await refreshUser();
                         }}
                       />
                     </motion.div>
