@@ -26,6 +26,11 @@ export const metadata: Metadata = {
     shortcut: "/favicon.png",
     apple: "/apple-icon.png",
   },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Malappuram Nikah",
+  },
   openGraph: {
     title: "Malappuram Nikah | Trusted Malappuram Muslim Matrimony",
     description: "Welcome to Malappuram Nikah, the leading Kerala Muslim matrimonial service. Experience trusted Muslim matchmaking and secure Muslim matrimony today.",
