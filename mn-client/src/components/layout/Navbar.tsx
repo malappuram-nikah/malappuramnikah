@@ -8,6 +8,7 @@ import { Menu, X, LayoutDashboard } from "lucide-react";
 import dynamic from "next/dynamic";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
+import MobileInstallButton from "@/components/pwa/MobileInstallButton";
 
 const RegisterModal = dynamic(() => import("@/components/auth/RegisterModal"), {
   ssr: false,
@@ -93,13 +94,18 @@ export default function Navbar() {
             )}
           </div>
 
-          {/* Mobile Toggle */}
-          <button 
-            className="md:hidden p-2 text-gray-600 hover:bg-gray-50 rounded-lg transition-colors"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          >
-            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
+          {/* Mobile Actions: Direct PWA Install + Menu Toggle */}
+          <div className="md:hidden flex items-center gap-2">
+            <MobileInstallButton />
+            <button
+              type="button"
+              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+              className="p-2 text-gray-600 hover:bg-gray-50 rounded-lg transition-colors"
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            >
+              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
+          </div>
         </div>
 
         {/* Mobile Nav */}
@@ -123,7 +129,12 @@ export default function Navbar() {
                   Referral Generator
                 </button>
                 <Link href="/login" className="block px-4 py-3 text-gray-700 font-medium hover:bg-gray-50 rounded-xl transition-colors">Log in</Link>
-                <button 
+                <MobileInstallButton
+                  variant="menu"
+                  className="mt-2"
+                  onAction={() => setMobileMenuOpen(false)}
+                />
+                <button
                   onClick={() => { setMobileMenuOpen(false); setRegisterOpen(true); }}
                   className="block w-full px-4 py-3 bg-brand-600 hover:bg-brand-700 text-white font-medium text-center rounded-xl mt-2 transition-colors"
                 >
