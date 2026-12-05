@@ -1,20 +1,30 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { useUser } from "@/context/UserContext";
 import { usePathname, useRouter } from "next/navigation";
-import { Loader2, ShieldAlert, ArrowRight, UploadCloud, LogOut } from "lucide-react";
-import { handleSignOut } from "@/lib/auth";
+import { Loader2, ShieldCheck, AlertCircle, Upload, Clock, Lock, X } from "lucide-react";
+import IdentityVerificationForm from "@/components/dashboard/IdentityVerificationForm";
 
 export default function VerificationWall({ children }: { children: React.ReactNode }) {
-  const { currentUser, loadingUser } = useUser();
+  const { currentUser, loadingUser, refreshUser } = useUser();
   const pathname = usePathname();
   const router = useRouter();
+  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isUploadModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsUploadModalOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isUploadModalOpen]);
 
   if (loadingUser) {
     return (
       <div className="py-24 flex flex-col items-center justify-center text-gray-400">
-        <Loader2 className="w-8 h-8 animate-spin text-brand-500" />
+        <Loader2 className="w-7 h-7 animate-spin text-[#026d77]" />
       </div>
     );
   }
@@ -40,122 +50,163 @@ export default function VerificationWall({ children }: { children: React.ReactNo
     const isUnderReview = currentUser.kyc_status === "PENDING" || currentUser.kyc_status === "UNDER_REVIEW";
     const isRejected = currentUser.kyc_status === "REJECTED";
 
-    if (isUnderReview) {
-      return (
-        <div className="flex flex-col items-center justify-center py-12 px-4 text-center max-w-lg mx-auto space-y-6">
-          <div className="w-16 h-16 bg-amber-50 rounded-2xl flex items-center justify-center text-amber-600 border border-amber-100 shadow-sm mx-auto">
-            <Loader2 className="w-8 h-8 animate-spin" />
-          </div>
-
-          <div className="space-y-2">
-            <h2 className="text-2xl font-extrabold text-gray-900 font-playfair tracking-tight">
-              ID Verification Under Review
-            </h2>
-            <p className="text-sm text-gray-500 leading-relaxed">
-              Your submitted documents are currently in the queue for review. Only administrators can approve or reject identity verification requests. You will be notified as soon as our team updates your status.
-            </p>
-          </div>
-
-          <div className="bg-amber-50 border border-amber-100 rounded-xl p-4 text-left text-xs font-semibold text-amber-900 leading-relaxed mx-auto w-full">
-            ⏳ Verification usually takes less than 2 hours. If you need urgent approval, please click below to contact our support team.
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-3 w-full">
-            <button
-              onClick={() => router.push("/dashboard/settings")}
-              className="flex-1 py-3 bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer"
-            >
-              Go to Settings
-            </button>
-            
-            <button
-              onClick={handleSignOut}
-              className="py-3 px-5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
-              Sign Out
-            </button>
-          </div>
-
-          <a
-            href="https://wa.me/919961341443?text=Hello%20MalappuramNikah%20Support%2C%20I%20have%20submitted%20my%20ID.%20Please%20approve%20my%20verification."
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 text-xs font-bold text-emerald-600 hover:text-emerald-700 bg-emerald-50 px-4 py-2.5 rounded-full transition-all border border-emerald-100"
-          >
-            💬 Request Instant Approval via WhatsApp (+91 99613 41443)
-          </a>
-        </div>
-      );
-    }
-
     return (
-      <div className="flex flex-col items-center justify-center py-12 px-4 text-center max-w-lg mx-auto space-y-6">
-        <div className="w-16 h-16 bg-rose-50 rounded-2xl flex items-center justify-center text-rose-600 border border-rose-100 shadow-sm animate-pulse">
-          <ShieldAlert className="w-8 h-8" />
-        </div>
-
-        <div className="space-y-2">
-          <h2 className="text-2xl font-extrabold text-gray-900 font-playfair tracking-tight">
-            {isRejected ? "Verification Request Rejected" : "Government ID Verification Required"}
-          </h2>
-          <p className="text-sm text-gray-500 leading-relaxed">
-            {isRejected ? (
+      <>
+        <div className="py-10 px-4">
+          <div className="w-full max-w-md mx-auto bg-white border border-gray-200 rounded-xl shadow-xs p-6 sm:p-7 text-center space-y-5">
+            {isUnderReview ? (
               <>
-                Your previously submitted identity verification request was rejected. To ensure a 100% verified, authentic Muslim Matrimony community, please re-upload a valid ID (Aadhaar / Passport) in settings to unlock platform access.
+                <div className="w-11 h-11 rounded-full bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center mx-auto">
+                  <Clock className="w-5 h-5" />
+                </div>
+
+                <div className="space-y-1.5">
+                  <h2 className="text-lg font-semibold text-gray-900">
+                    Verification in progress
+                  </h2>
+                  <p className="text-sm text-gray-600 leading-relaxed">
+                    Your ID document has been submitted and is currently being reviewed by our team. Full access will unlock once approved.
+                  </p>
+                </div>
+
+                <div className="bg-gray-50 border border-gray-200 rounded-lg px-3.5 py-2.5 text-xs text-gray-600">
+                  Reviews are typically completed within a few hours.
+                </div>
+
+                <div className="space-y-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsUploadModalOpen(true)}
+                    className="w-full py-2.5 px-4 bg-[#026d77] hover:bg-[#025860] text-white font-medium text-sm rounded-lg transition-colors cursor-pointer"
+                  >
+                    View Verification Status
+                  </button>
+                  <p className="text-xs font-medium text-gray-600">
+                    No. 1 Trusted Verified Profiles Only
+                  </p>
+                </div>
               </>
             ) : (
               <>
-                To ensure a 100% verified, authentic Muslim Matrimony community, all members must verify their identity. Please upload your ID (Aadhaar / Passport) to unlock this page and access search, matches, and chat features.
+                <div
+                  className={`w-11 h-11 rounded-full flex items-center justify-center mx-auto border ${
+                    isRejected
+                      ? "bg-red-50 border-red-200 text-red-600"
+                      : "bg-teal-50 border-teal-200 text-[#026d77]"
+                  }`}
+                >
+                  {isRejected ? <AlertCircle className="w-5 h-5" /> : <ShieldCheck className="w-5 h-5" />}
+                </div>
+
+                <div className="space-y-1.5">
+                  <h2 className="text-lg font-semibold text-gray-900">
+                    {isRejected ? "ID verification not approved" : "Verify your identity"}
+                  </h2>
+                  <p className="text-sm text-gray-600 leading-relaxed">
+                    Upload a valid government-issued ID (Aadhaar Card or Passport) to access search, matches, and chat.
+                  </p>
+                </div>
+
+                {isRejected && currentUser.kyc_rejected_reason && (
+                  <div className="bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5 text-left text-xs text-red-700">
+                    <span className="font-semibold">Reason: </span>
+                    {currentUser.kyc_rejected_reason}
+                  </div>
+                )}
+
+                <div className="bg-gray-50 border border-gray-200 rounded-lg px-3.5 py-2.5 text-left space-y-1 text-xs text-gray-600">
+                  <p>
+                    <span className="font-medium text-gray-800">Accepted IDs:</span> Aadhaar Card, Passport, Driving License, or Voter ID
+                  </p>
+                  <p className="flex items-center gap-1.5 text-gray-500">
+                    <Lock className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                    Encrypted and visible only to our verification team
+                  </p>
+                </div>
+
+                <div className="space-y-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsUploadModalOpen(true)}
+                    className="w-full py-2.5 px-4 bg-[#026d77] hover:bg-[#025860] text-white font-medium text-sm rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Upload className="w-4 h-4" />
+                    Upload ID Proof
+                  </button>
+                  <p className="text-xs font-medium text-gray-600">
+                    No. 1 Trusted Verified Profiles Only
+                  </p>
+                </div>
               </>
             )}
-          </p>
+
+            <div className="pt-1 border-t border-gray-100">
+              <a
+                href={
+                  isUnderReview
+                    ? "https://wa.me/919961341443?text=Hello%20MalappuramNikah%20Support%2C%20I%20have%20submitted%20my%20ID.%20Please%20approve%20my%20verification."
+                    : "https://wa.me/919961341443?text=Hello%20MalappuramNikah%20Support%2C%20I%20need%20help%20with%20ID%20verification."
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-medium text-gray-500 hover:text-[#026d77] transition-colors"
+              >
+                Need help? Contact Support (+91 99613 41443)
+              </a>
+            </div>
+          </div>
         </div>
 
-        <div className="w-full bg-white border border-gray-150 rounded-2xl p-5 shadow-xs space-y-3.5 text-left">
-          <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider">How to verify:</h4>
-          <div className="flex items-start gap-3 text-xs font-medium text-gray-700">
-            <div className="w-5 h-5 rounded-full bg-brand-50 flex items-center justify-center text-brand-600 shrink-0 font-bold">1</div>
-            <p className="leading-relaxed">Click the button below to go to Settings.</p>
-          </div>
-          <div className="flex items-start gap-3 text-xs font-medium text-gray-700">
-            <div className="w-5 h-5 rounded-full bg-brand-50 flex items-center justify-center text-brand-600 shrink-0 font-bold">2</div>
-            <p className="leading-relaxed">Upload a clear photo of the front & back of your Aadhaar Card or Passport.</p>
-          </div>
-          <div className="flex items-start gap-3 text-xs font-medium text-gray-700">
-            <div className="w-5 h-5 rounded-full bg-brand-50 flex items-center justify-center text-brand-600 shrink-0 font-bold">3</div>
-            <p className="leading-relaxed">Our admin team will review and verify your profile within a few hours!</p>
-          </div>
-        </div>
-
-        <div className="flex flex-col sm:flex-row gap-3 w-full">
-          <button
-            onClick={() => router.push("/dashboard/settings")}
-            className="flex-1 py-3 bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer"
+        {/* Direct ID Upload Modal */}
+        {isUploadModalOpen && (
+          <div
+            className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setIsUploadModalOpen(false);
+            }}
           >
-            <UploadCloud className="w-4 h-4" />
-            Go to Settings & Upload ID
-            <ArrowRight className="w-4 h-4" />
-          </button>
-          
-          <button
-            onClick={handleSignOut}
-            className="py-3 px-5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <LogOut className="w-4 h-4" />
-            Sign Out
-          </button>
-        </div>
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="kyc-upload-modal-title"
+              className="w-full max-w-lg bg-white border border-gray-200 rounded-xl shadow-xl max-h-[90vh] overflow-y-auto"
+            >
+              <div className="flex items-start justify-between px-5 py-4 border-b border-gray-100 sticky top-0 bg-white z-10">
+                <div>
+                  <h3 id="kyc-upload-modal-title" className="text-base font-semibold text-gray-900">
+                    {isUnderReview ? "Verification Status" : "Upload ID Proof"}
+                  </h3>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    {isUnderReview
+                      ? "Current status of your submitted government ID"
+                      : "Government-issued identity verification"}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsUploadModalOpen(false)}
+                  aria-label="Close modal"
+                  className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
 
-        <a
-          href="https://wa.me/919961341443?text=Hello%20MalappuramNikah%20Support%2C%20I%20need%20help%20with%20ID%20verification."
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-2 text-xs font-bold text-emerald-600 hover:text-emerald-700 bg-emerald-50 px-4 py-2.5 rounded-full transition-all border border-emerald-100"
-        >
-          💬 Verify via WhatsApp Support (+91 99613 41443)
-        </a>
-      </div>
+              <div className="p-5">
+                <IdentityVerificationForm
+                  inModal
+                  initialShowForm={!isUnderReview}
+                  onCancel={() => setIsUploadModalOpen(false)}
+                  onSuccess={async () => {
+                    await refreshUser();
+                    setIsUploadModalOpen(false);
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+      </>
     );
   }
 

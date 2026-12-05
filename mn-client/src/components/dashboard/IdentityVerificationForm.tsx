@@ -1,19 +1,18 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { motion } from "framer-motion";
-import { 
-  FileText, 
-  UploadCloud, 
-  Trash2, 
-  CheckCircle2, 
-  AlertCircle, 
-  Clock, 
-  Eye, 
-  ShieldCheck, 
+import {
+  FileText,
+  Upload,
+  Trash2,
+  CheckCircle2,
+  AlertCircle,
+  Clock,
+  Eye,
+  ShieldCheck,
   XCircle,
   FileCheck,
-  Fingerprint
+  Lock
 } from "lucide-react";
 import { API_URL } from "@/lib/config";
 
@@ -29,12 +28,120 @@ interface UserKycInfo {
 
 interface IdentityVerificationFormProps {
   isWizard?: boolean;
+  inModal?: boolean;
+  initialShowForm?: boolean;
   onBack?: () => void;
   onNext?: () => void;
-  onSuccess?: () => void;
+  onCancel?: () => void;
+  onSuccess?: () => void | Promise<void>;
 }
 
-export default function IdentityVerificationForm({ isWizard = false, onBack, onNext, onSuccess }: IdentityVerificationFormProps) {
+interface UploadedDocFile {
+  name: string;
+  base64: string;
+  type: string;
+}
+
+interface DocumentDropzoneProps {
+  label: string;
+  required?: boolean;
+  optional?: boolean;
+  file: UploadedDocFile | null;
+  uploading: boolean;
+  progress: number;
+  previewAlt: string;
+  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onRemove: () => void;
+}
+
+/** Clean standard file upload dropzone for KYC front/back document capture. */
+function DocumentDropzone({
+  label,
+  required,
+  optional,
+  file,
+  uploading,
+  progress,
+  previewAlt,
+  onChange,
+  onRemove,
+}: DocumentDropzoneProps) {
+  return (
+    <div className="space-y-1.5">
+      <label className="block text-xs font-medium text-gray-700">
+        {label} {required && <span className="text-red-500">*</span>}
+        {optional && <span className="text-gray-400 font-normal">(Optional)</span>}
+      </label>
+
+      {!file ? (
+        <div className="relative border border-dashed border-gray-300 rounded-lg p-4 hover:border-[#026d77] hover:bg-gray-50/80 transition-colors text-center flex flex-col items-center justify-center min-h-[124px] bg-gray-50/40">
+          <input
+            type="file"
+            accept=".jpg,.jpeg,.png,.pdf"
+            onChange={onChange}
+            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+            disabled={uploading}
+          />
+          {uploading ? (
+            <div className="w-full max-w-[150px] space-y-2">
+              <div className="flex items-center justify-between text-xs font-medium text-gray-600">
+                <span>Uploading...</span>
+                <span>{progress}%</span>
+              </div>
+              <div className="w-full h-1.5 bg-gray-200 rounded-full overflow-hidden">
+                <div className="h-full bg-[#026d77] transition-all" style={{ width: `${progress}%` }} />
+              </div>
+            </div>
+          ) : (
+            <>
+              <Upload className="w-5 h-5 text-gray-400 mb-2" />
+              <p className="text-xs font-medium text-gray-700">Choose file or drag here</p>
+              <p className="text-[11px] text-gray-400 mt-0.5">JPG, PNG or PDF (max 5MB)</p>
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="border border-gray-200 rounded-lg p-3 bg-gray-50 relative flex flex-col items-center justify-center min-h-[124px]">
+          <button
+            type="button"
+            onClick={onRemove}
+            className="absolute top-2 right-2 p-1 bg-white text-gray-500 hover:text-red-600 rounded-md border border-gray-200 transition-colors cursor-pointer"
+            title="Remove document"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+
+          {file.type === "application/pdf" ? (
+            <div className="flex flex-col items-center text-center p-2">
+              <FileText className="w-8 h-8 text-red-500 mb-1.5" />
+              <p className="text-xs font-medium text-gray-800 truncate max-w-[170px]">{file.name}</p>
+              <p className="text-[11px] text-gray-400">PDF Document</p>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center p-1">
+              <img
+                src={file.base64}
+                alt={previewAlt}
+                className="max-h-[88px] rounded object-contain border border-gray-200 bg-white"
+              />
+              <p className="text-[11px] text-gray-500 mt-1.5 truncate max-w-[170px]">{file.name}</p>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function IdentityVerificationForm({
+  isWizard = false,
+  inModal = false,
+  initialShowForm = false,
+  onBack,
+  onNext,
+  onCancel,
+  onSuccess,
+}: IdentityVerificationFormProps) {
   const [kycInfo, setKycInfo] = useState<UserKycInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -43,14 +150,14 @@ export default function IdentityVerificationForm({ isWizard = false, onBack, onN
 
   // Upload Form State
   const [documentType, setDocumentType] = useState("Aadhaar Card");
-  const [frontFile, setFrontFile] = useState<{ name: string; base64: string; type: string } | null>(null);
-  const [backFile, setBackFile] = useState<{ name: string; base64: string; type: string } | null>(null);
+  const [frontFile, setFrontFile] = useState<UploadedDocFile | null>(null);
+  const [backFile, setBackFile] = useState<UploadedDocFile | null>(null);
   const [uploadProgress, setUploadProgress] = useState<{ front: number; back: number }>({ front: 0, back: 0 });
   const [uploadingFront, setUploadingFront] = useState(false);
   const [uploadingBack, setUploadingBack] = useState(false);
 
-  // Force show upload form even if rejected, so they can resubmit
-  const [forceShowForm, setForceShowForm] = useState(false);
+  // Force show upload form even if rejected, so user can resubmit immediately
+  const [forceShowForm, setForceShowForm] = useState(initialShowForm);
 
   const fetchKycStatus = async () => {
     try {
@@ -213,7 +320,7 @@ export default function IdentityVerificationForm({ isWizard = false, onBack, onN
         localStorage.setItem("mn_kyc_status", "PENDING");
         await fetchKycStatus();
         if (onSuccess) {
-          onSuccess();
+          await onSuccess();
         }
         if (isWizard && onNext) {
           setTimeout(() => {
@@ -255,87 +362,70 @@ export default function IdentityVerificationForm({ isWizard = false, onBack, onN
      (currentStatus === "REJECTED" && !forceShowForm))
   ) {
     return (
-      <div className="space-y-6">
-        <div className="border-b border-gray-50 pb-4">
-          <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-            <Fingerprint className="w-5 h-5 text-brand-600" />
-            Identity Verification Status
-          </h3>
-          <p className="text-xs text-gray-500 mt-1">Track the status of your government-issued ID verification request.</p>
-        </div>
+      <div className="space-y-5">
+        {!inModal && (
+          <div className="border-b border-gray-100 pb-3.5">
+            <h3 className="text-base font-semibold text-gray-900 flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[#026d77]" />
+              Identity Verification Status
+            </h3>
+            <p className="text-xs text-gray-500 mt-0.5">Track the status of your government ID verification.</p>
+          </div>
+        )}
 
         {/* Verification Alert Banner */}
         {currentStatus === "VERIFIED" && (
-          <div className="bg-green-50 border border-green-200 rounded-2xl p-5 flex items-start gap-4">
-            <div className="w-10 h-10 bg-green-100 text-green-600 rounded-xl flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
+          <div className="bg-green-50 border border-green-200 rounded-lg p-4 flex items-start gap-3">
+            <ShieldCheck className="w-5 h-5 text-green-600 shrink-0 mt-0.5" />
             <div>
-              <h4 className="font-bold text-green-900 text-sm">Identity Verified Successfully</h4>
-              <p className="text-xs text-green-700 mt-1 leading-relaxed">
-                Congratulations! Your identity has been verified by the administration. An "ID Verified" badge is now displayed on your public profile, and your profile strength score has been boosted.
+              <h4 className="font-semibold text-green-900 text-sm">Identity Verified</h4>
+              <p className="text-xs text-green-800 mt-0.5 leading-relaxed">
+                Your identity has been verified. An ID Verified badge is active on your profile.
               </p>
               {kycInfo?.kyc_verified_at && (
-                <p className="text-[10px] text-green-600 font-medium mt-2">
-                  Verified on: {new Date(kycInfo.kyc_verified_at).toLocaleDateString("en-US", { day: 'numeric', month: 'short', year: 'numeric' })}
+                <p className="text-[11px] text-green-700 mt-1.5">
+                  Verified on {new Date(kycInfo.kyc_verified_at).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}
                 </p>
               )}
             </div>
           </div>
         )}
 
-        {currentStatus === "PENDING" && (
-          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 flex items-start gap-4">
-            <div className="w-10 h-10 bg-amber-100 text-amber-700 rounded-xl flex items-center justify-center shrink-0">
-              <Clock className="w-6 h-6" />
-            </div>
+        {(currentStatus === "PENDING" || currentStatus === "UNDER_REVIEW") && (
+          <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-4 flex items-start gap-3">
+            <Clock className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
             <div>
-              <h4 className="font-bold text-amber-900 text-sm">Verification Pending</h4>
-              <p className="text-xs text-amber-700 mt-1 leading-relaxed">
-                Your submitted documents are currently in the queue for review. Only administrators can approve or reject identity verification requests. You will be notified as soon as our team updates your status.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {currentStatus === "UNDER_REVIEW" && (
-          <div className="bg-blue-50 border border-blue-200 rounded-2xl p-5 flex items-start gap-4">
-            <div className="w-10 h-10 bg-blue-100 text-blue-700 rounded-xl flex items-center justify-center shrink-0">
-              <Clock className="w-6 h-6 animate-pulse" />
-            </div>
-            <div>
-              <h4 className="font-bold text-blue-900 text-sm">Document Under Review</h4>
-              <p className="text-xs text-blue-700 mt-1 leading-relaxed">
-                An administrator is currently reviewing the documents you uploaded. This process ensures the details on your profile match your government identity document.
+              <h4 className="font-semibold text-amber-900 text-sm">
+                {currentStatus === "UNDER_REVIEW" ? "Document Under Review" : "Verification Pending"}
+              </h4>
+              <p className="text-xs text-amber-800 mt-0.5 leading-relaxed">
+                Your submitted ID document is being reviewed by our team. Most reviews are completed within a few hours.
               </p>
             </div>
           </div>
         )}
 
         {currentStatus === "REJECTED" && (
-          <div className="bg-red-50 border border-red-200 rounded-2xl p-5 space-y-4">
-            <div className="flex items-start gap-4">
-              <div className="w-10 h-10 bg-red-100 text-red-600 rounded-xl flex items-center justify-center shrink-0">
-                <XCircle className="w-6 h-6" />
-              </div>
+          <div className="bg-red-50 border border-red-200 rounded-lg p-4 space-y-3">
+            <div className="flex items-start gap-3">
+              <XCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
               <div>
-                <h4 className="font-bold text-red-900 text-sm">Identity Verification Rejected</h4>
-                <p className="text-xs text-red-700 mt-1 leading-relaxed">
-                  Your identity verification request could not be approved by the administrator.
+                <h4 className="font-semibold text-red-900 text-sm">Verification Not Approved</h4>
+                <p className="text-xs text-red-800 mt-0.5 leading-relaxed">
+                  Please upload a clearer photo or PDF of your government ID to re-submit.
                 </p>
               </div>
             </div>
             {kycInfo?.kyc_rejected_reason && (
-              <div className="bg-white/80 p-3.5 rounded-xl border border-red-100/50">
-                <p className="text-xs font-semibold text-red-800">Reason for Rejection:</p>
-                <p className="text-xs text-red-600 mt-1 italic font-medium">
-                  "{kycInfo.kyc_rejected_reason}"
-                </p>
+              <div className="bg-white p-3 rounded-md border border-red-200/70 text-xs text-red-700">
+                <span className="font-semibold">Reason: </span>
+                {kycInfo.kyc_rejected_reason}
               </div>
             )}
             <button
+              type="button"
               onClick={() => setForceShowForm(true)}
-              className="px-5 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl transition-all shadow-sm"
+              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-medium rounded-lg transition-colors cursor-pointer"
             >
               Upload New Document
             </button>
@@ -343,120 +433,102 @@ export default function IdentityVerificationForm({ isWizard = false, onBack, onN
         )}
 
         {/* Verification Timeline */}
-        <div className="bg-gray-50 border border-gray-100 rounded-2xl p-6">
-          <h4 className="font-bold text-sm text-gray-900 mb-6">Verification Timeline</h4>
+        <div className="bg-gray-50 border border-gray-200/80 rounded-lg p-4">
+          <h4 className="font-semibold text-xs text-gray-700 mb-4">Verification Progress</h4>
           
-          <div className="relative pl-6 space-y-8 border-l border-gray-200">
+          <div className="relative pl-5 space-y-5 border-l border-gray-200">
             {/* Step 1: Upload */}
             <div className="relative">
-              <span className={`absolute -left-[31px] top-0.5 w-4 h-4 rounded-full border-2 bg-white flex items-center justify-center ${
-                (currentStatus as string) !== "NOT_SUBMITTED" ? "border-green-600 bg-green-50 text-green-600" : "border-gray-300"
-              }`}>
-                {(currentStatus as string) !== "NOT_SUBMITTED" && <span className="w-1.5 h-1.5 bg-green-600 rounded-full" />}
-              </span>
-              <div className="ml-2">
-                <p className={`text-sm font-semibold ${(currentStatus as string) !== "NOT_SUBMITTED" ? "text-green-700" : "text-gray-500"}`}>
-                  Document Uploaded
-                </p>
-                <p className="text-xs text-gray-400 mt-0.5">Government ID front/back submitted securely.</p>
-              </div>
+              <span className={`absolute -left-[25px] top-1 w-3 h-3 rounded-full border-2 bg-white ${
+                (currentStatus as string) !== "NOT_SUBMITTED" ? "border-green-600 bg-green-600" : "border-gray-300"
+              }`} />
+              <p className={`text-xs font-semibold ${(currentStatus as string) !== "NOT_SUBMITTED" ? "text-gray-900" : "text-gray-500"}`}>
+                Document uploaded
+              </p>
+              <p className="text-[11px] text-gray-500">ID front/back received securely</p>
             </div>
 
-            {/* Step 2: Pending */}
+            {/* Step 2: Review */}
             <div className="relative">
-              <span className={`absolute -left-[31px] top-0.5 w-4 h-4 rounded-full border-2 bg-white flex items-center justify-center ${
-                (currentStatus === "PENDING" || currentStatus === "UNDER_REVIEW" || currentStatus === "VERIFIED") 
-                  ? "border-green-600 bg-green-50 text-green-600" 
-                  : currentStatus === "REJECTED" ? "border-red-500 bg-red-50 text-red-500" : "border-gray-300"
+              <span className={`absolute -left-[25px] top-1 w-3 h-3 rounded-full border-2 bg-white ${
+                (currentStatus === "PENDING" || currentStatus === "UNDER_REVIEW" || currentStatus === "VERIFIED")
+                  ? "border-green-600 bg-green-600"
+                  : currentStatus === "REJECTED" ? "border-red-500 bg-red-500" : "border-gray-300"
+              }`} />
+              <p className={`text-xs font-semibold ${
+                currentStatus === "REJECTED" ? "text-red-700" : "text-gray-900"
               }`}>
-                {(currentStatus === "PENDING" || currentStatus === "UNDER_REVIEW" || currentStatus === "VERIFIED") && <span className="w-1.5 h-1.5 bg-green-600 rounded-full" />}
-                {currentStatus === "REJECTED" && <span className="w-1.5 h-1.5 bg-red-500 rounded-full" />}
-              </span>
-              <div className="ml-2">
-                <p className={`text-sm font-semibold ${
-                  (currentStatus === "PENDING" || currentStatus === "UNDER_REVIEW" || currentStatus === "VERIFIED") 
-                    ? "text-green-700" 
-                    : currentStatus === "REJECTED" ? "text-red-600" : "text-gray-500"
-                }`}>
-                  {currentStatus === "REJECTED" ? "Verification Rejected" : "Verification Pending"}
-                </p>
-                <p className="text-xs text-gray-400 mt-0.5">Waiting for administrator review pipeline.</p>
-              </div>
+                {currentStatus === "REJECTED" ? "Verification rejected" : "Team review"}
+              </p>
+              <p className="text-[11px] text-gray-500">Checking ID details against your profile</p>
             </div>
 
-            {/* Step 3: Under Review */}
+            {/* Step 3: Verified */}
             <div className="relative">
-              <span className={`absolute -left-[31px] top-0.5 w-4 h-4 rounded-full border-2 bg-white flex items-center justify-center ${
-                (currentStatus === "UNDER_REVIEW" || currentStatus === "VERIFIED") ? "border-green-600 bg-green-50 text-green-600" : "border-gray-300"
-              }`}>
-                {(currentStatus === "UNDER_REVIEW" || currentStatus === "VERIFIED") && <span className="w-1.5 h-1.5 bg-green-600 rounded-full" />}
-              </span>
-              <div className="ml-2">
-                <p className={`text-sm font-semibold ${(currentStatus === "UNDER_REVIEW" || currentStatus === "VERIFIED") ? "text-green-700" : "text-gray-500"}`}>
-                  Under Review
-                </p>
-                <p className="text-xs text-gray-400 mt-0.5">Admin checking documents against profile information.</p>
-              </div>
-            </div>
-
-            {/* Step 4: Verified */}
-            <div className="relative">
-              <span className={`absolute -left-[31px] top-0.5 w-4 h-4 rounded-full border-2 bg-white flex items-center justify-center ${
-                currentStatus === "VERIFIED" ? "border-green-600 bg-green-50 text-green-600" : "border-gray-300"
-              }`}>
-                {currentStatus === "VERIFIED" && <span className="w-1.5 h-1.5 bg-green-600 rounded-full" />}
-              </span>
-              <div className="ml-2">
-                <p className={`text-sm font-semibold ${currentStatus === "VERIFIED" ? "text-green-700" : "text-gray-500"}`}>
-                  ID Verified
-                </p>
-                <p className="text-xs text-gray-400 mt-0.5">Verified badge unlocked across the matrimony portal.</p>
-              </div>
+              <span className={`absolute -left-[25px] top-1 w-3 h-3 rounded-full border-2 bg-white ${
+                currentStatus === "VERIFIED" ? "border-green-600 bg-green-600" : "border-gray-300"
+              }`} />
+              <p className={`text-xs font-semibold ${currentStatus === "VERIFIED" ? "text-green-700" : "text-gray-500"}`}>
+                ID verified
+              </p>
+              <p className="text-[11px] text-gray-500">Full platform access & verified badge active</p>
             </div>
           </div>
         </div>
 
         {/* Uploaded Documents details */}
         {kycInfo?.kyc_front_url && (
-          <div className="bg-white border border-gray-100 rounded-2xl p-5 space-y-4">
-            <h4 className="font-bold text-xs text-gray-500 uppercase tracking-wider">Submitted Document Details</h4>
-            <div className="grid sm:grid-cols-2 gap-4">
-              <div className="p-3 border border-gray-100 rounded-xl flex items-center justify-between">
+          <div className="bg-white border border-gray-200 rounded-lg p-4 space-y-3">
+            <h4 className="font-semibold text-xs text-gray-700">Submitted Documents</h4>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div className="px-3 py-2.5 border border-gray-200 rounded-lg flex items-center justify-between">
                 <span className="flex items-center gap-2">
-                  <FileCheck className="w-5 h-5 text-brand-600" />
-                  <span className="text-xs text-gray-900 font-semibold truncate max-w-[150px]">
-                    Front Document
+                  <FileCheck className="w-4 h-4 text-[#026d77]" />
+                  <span className="text-xs text-gray-800 font-medium truncate max-w-[140px]">
+                    Front side
                   </span>
                 </span>
                 <a 
                   href={getSecureDocumentUrl(kycInfo.kyc_front_url)} 
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="p-1.5 hover:bg-brand-50 text-brand-600 hover:text-brand-700 rounded-lg transition-colors flex items-center gap-1 text-[11px] font-semibold border border-transparent hover:border-brand-100"
+                  className="text-xs font-medium text-[#026d77] hover:underline flex items-center gap-1"
                 >
                   <Eye className="w-3.5 h-3.5" /> View
                 </a>
               </div>
 
               {kycInfo.kyc_back_url && (
-                <div className="p-3 border border-gray-100 rounded-xl flex items-center justify-between">
+                <div className="px-3 py-2.5 border border-gray-200 rounded-lg flex items-center justify-between">
                   <span className="flex items-center gap-2">
-                    <FileCheck className="w-5 h-5 text-brand-600" />
-                    <span className="text-xs text-gray-900 font-semibold truncate max-w-[150px]">
-                      Back Document
+                    <FileCheck className="w-4 h-4 text-[#026d77]" />
+                    <span className="text-xs text-gray-800 font-medium truncate max-w-[140px]">
+                      Back side
                     </span>
                   </span>
                   <a 
                     href={getSecureDocumentUrl(kycInfo.kyc_back_url)} 
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="p-1.5 hover:bg-brand-50 text-brand-600 hover:text-brand-700 rounded-lg transition-colors flex items-center gap-1 text-[11px] font-semibold border border-transparent hover:border-brand-100"
+                    className="text-xs font-medium text-[#026d77] hover:underline flex items-center gap-1"
                   >
                     <Eye className="w-3.5 h-3.5" /> View
                   </a>
                 </div>
               )}
             </div>
+          </div>
+        )}
+
+        {inModal && onCancel && (
+          <div className="flex justify-end pt-3 border-t border-gray-100">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="px-4 py-2 border border-gray-200 text-gray-700 hover:bg-gray-50 text-xs font-medium rounded-lg transition-colors cursor-pointer"
+            >
+              Close
+            </button>
           </div>
         )}
 
@@ -480,44 +552,56 @@ export default function IdentityVerificationForm({ isWizard = false, onBack, onN
     );
   }
 
-  // Otherwise, render the Upload Form
+  // Otherwise, render the clean Upload Form
   return (
-    <div className="space-y-6">
-      <div className="border-b border-gray-50 pb-4">
-        <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-          <Fingerprint className="w-5 h-5 text-brand-600" />
-          Identity Verification (KYC)
-        </h3>
-        <p className="text-xs text-gray-500 mt-1">Provide a government-issued identity document to get an 'ID Verified' badge.</p>
-      </div>
+    <div className="space-y-4">
+      {!inModal && (
+        <div className="border-b border-gray-100 pb-3.5">
+          <h3 className="text-base font-semibold text-gray-900 flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-[#026d77]" />
+            Identity Verification
+          </h3>
+          <p className="text-xs text-gray-500 mt-0.5">
+            Upload a government-issued ID document to verify your profile.
+          </p>
+        </div>
+      )}
 
       {error && (
-        <div className="p-4 bg-red-50 border border-red-200/50 rounded-2xl flex items-start gap-2.5 text-xs text-red-700">
+        <div className="p-3 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2 text-xs text-red-700">
           <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {success && (
-        <div className="p-4 bg-green-50 border border-green-200/50 rounded-2xl flex items-start gap-2.5 text-xs text-green-700">
+        <div className="p-3 bg-green-50 border border-green-200 rounded-lg flex items-start gap-2 text-xs text-green-700">
           <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" />
           <span>{success}</span>
         </div>
       )}
 
+      {/* Rejection context helper if resubmitting */}
+      {currentStatus === "REJECTED" && kycInfo?.kyc_rejected_reason && (
+        <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900">
+          <span className="font-semibold">Previous rejection note: </span>
+          <span>{kycInfo.kyc_rejected_reason}</span>
+        </div>
+      )}
+
       {/* Document Type Selection */}
-      <div className="space-y-2">
-        <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider">
-          Step 1: Select Document Type
+      <div className="space-y-1.5">
+        <label className="block text-xs font-medium text-gray-700">
+          Document type
         </label>
         <select
           value={documentType}
           onChange={(e) => setDocumentType(e.target.value)}
-          className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all font-medium text-gray-800 bg-white"
+          className="w-full px-3.5 py-2.5 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#026d77]/20 focus:border-[#026d77] transition-all font-medium text-gray-800 bg-white"
         >
           <option value="Aadhaar Card">Aadhaar Card</option>
-          <option value="Driving License">Driving License</option>
           <option value="Passport">Passport</option>
+          <option value="Driving License">Driving License</option>
           <option value="Voter ID">Voter ID</option>
           <option value="National ID">National ID</option>
           <option value="Other Government Issued ID">Other Government Issued ID</option>
@@ -525,192 +609,94 @@ export default function IdentityVerificationForm({ isWizard = false, onBack, onN
       </div>
 
       {/* Document Upload Grid */}
-      <div className="grid sm:grid-cols-2 gap-6">
-        {/* Front Side Upload */}
-        <div className="space-y-2">
-          <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider">
-            Step 2: Front Side Upload <span className="text-red-500">*</span>
-          </label>
-          
-          {!frontFile ? (
-            <div className="relative border-2 border-dashed border-gray-200 rounded-2xl p-6 hover:border-brand-500 hover:bg-brand-50/50 transition-all text-center flex flex-col items-center justify-center min-h-[180px]">
-              <input
-                type="file"
-                accept=".jpg,.jpeg,.png,.pdf"
-                onChange={(e) => handleFileChange(e, "front")}
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                disabled={uploadingFront}
-              />
-              {uploadingFront ? (
-                <div className="w-full max-w-[150px] space-y-3">
-                  <div className="flex items-center justify-between text-xs font-semibold text-gray-500">
-                    <span>Reading file...</span>
-                    <span>{uploadProgress.front}%</span>
-                  </div>
-                  <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                    <div className="h-full bg-brand-600" style={{ width: `${uploadProgress.front}%` }} />
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <UploadCloud className="w-8 h-8 text-gray-400 mb-3" />
-                  <p className="text-xs font-bold text-gray-700">Click or Drag Front Side</p>
-                  <p className="text-[10px] text-gray-400 mt-1 leading-relaxed">
-                    JPG, JPEG, PNG or PDF (Max 5MB)
-                  </p>
-                </>
-              )}
-            </div>
-          ) : (
-            <div className="border border-gray-200 rounded-2xl p-4 bg-gray-50 relative overflow-hidden flex flex-col items-center justify-center min-h-[180px]">
-              <button
-                onClick={() => handleRemoveFile("front")}
-                className="absolute top-2 right-2 p-1.5 bg-white text-gray-500 hover:text-red-600 rounded-lg shadow-sm border border-gray-100 hover:border-red-100 hover:bg-red-50 transition-colors"
-                title="Remove document"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-
-              {frontFile.type === "application/pdf" ? (
-                <div className="flex flex-col items-center text-center p-4">
-                  <FileText className="w-12 h-12 text-red-500 mb-2" />
-                  <p className="text-xs font-semibold text-gray-800 truncate max-w-[180px]">{frontFile.name}</p>
-                  <p className="text-[10px] text-gray-400 mt-0.5">PDF Document</p>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center p-2">
-                  <img
-                    src={frontFile.base64}
-                    alt="Front Preview"
-                    className="max-h-[120px] rounded-lg object-contain shadow-sm border border-gray-100"
-                  />
-                  <p className="text-[10px] text-gray-500 mt-2 truncate max-w-[180px]">{frontFile.name}</p>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Back Side Upload */}
-        <div className="space-y-2">
-          <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider">
-            Step 3: Back Side Upload <span className="text-gray-400 text-[10px] font-normal">(Optional)</span>
-          </label>
-          
-          {!backFile ? (
-            <div className="relative border-2 border-dashed border-gray-200 rounded-2xl p-6 hover:border-brand-500 hover:bg-brand-50/50 transition-all text-center flex flex-col items-center justify-center min-h-[180px]">
-              <input
-                type="file"
-                accept=".jpg,.jpeg,.png,.pdf"
-                onChange={(e) => handleFileChange(e, "back")}
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                disabled={uploadingBack}
-              />
-              {uploadingBack ? (
-                <div className="w-full max-w-[150px] space-y-3">
-                  <div className="flex items-center justify-between text-xs font-semibold text-gray-500">
-                    <span>Reading file...</span>
-                    <span>{uploadProgress.back}%</span>
-                  </div>
-                  <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                    <div className="h-full bg-brand-600" style={{ width: `${uploadProgress.back}%` }} />
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <UploadCloud className="w-8 h-8 text-gray-400 mb-3" />
-                  <p className="text-xs font-bold text-gray-700">Click or Drag Back Side</p>
-                  <p className="text-[10px] text-gray-400 mt-1 leading-relaxed">
-                    JPG, JPEG, PNG or PDF (Max 5MB)
-                  </p>
-                </>
-              )}
-            </div>
-          ) : (
-            <div className="border border-gray-200 rounded-2xl p-4 bg-gray-50 relative overflow-hidden flex flex-col items-center justify-center min-h-[180px]">
-              <button
-                onClick={() => handleRemoveFile("back")}
-                className="absolute top-2 right-2 p-1.5 bg-white text-gray-500 hover:text-red-600 rounded-lg shadow-sm border border-gray-100 hover:border-red-100 hover:bg-red-50 transition-colors"
-                title="Remove document"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-
-              {backFile.type === "application/pdf" ? (
-                <div className="flex flex-col items-center text-center p-4">
-                  <FileText className="w-12 h-12 text-red-500 mb-2" />
-                  <p className="text-xs font-semibold text-gray-800 truncate max-w-[180px]">{backFile.name}</p>
-                  <p className="text-[10px] text-gray-400 mt-0.5">PDF Document</p>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center p-2">
-                  <img
-                    src={backFile.base64}
-                    alt="Back Preview"
-                    className="max-h-[120px] rounded-lg object-contain shadow-sm border border-gray-100"
-                  />
-                  <p className="text-[10px] text-gray-500 mt-2 truncate max-w-[180px]">{backFile.name}</p>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+      <div className="grid sm:grid-cols-2 gap-4">
+        <DocumentDropzone
+          label="Front side"
+          required
+          file={frontFile}
+          uploading={uploadingFront}
+          progress={uploadProgress.front}
+          previewAlt="Front side preview"
+          onChange={(e) => handleFileChange(e, "front")}
+          onRemove={() => handleRemoveFile("front")}
+        />
+        <DocumentDropzone
+          label="Back side"
+          optional
+          file={backFile}
+          uploading={uploadingBack}
+          progress={uploadProgress.back}
+          previewAlt="Back side preview"
+          onChange={(e) => handleFileChange(e, "back")}
+          onRemove={() => handleRemoveFile("back")}
+        />
       </div>
 
-      {/* Rejection context helper if they are resubmitting */}
-      {currentStatus === "REJECTED" && kycInfo?.kyc_rejected_reason && (
-        <div className="p-3.5 bg-amber-50 border border-amber-100 rounded-xl text-xs text-amber-800">
-          <span className="font-semibold block">Attention:</span>
-          Previous submission was rejected due to: <span className="italic font-medium">"{kycInfo.kyc_rejected_reason}"</span>. Please ensure your new files fix this issue.
-        </div>
-      )}
+      <p className="flex items-center gap-1.5 text-[11px] text-gray-500">
+        <Lock className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+        Your ID is encrypted and used strictly for account verification.
+      </p>
 
-      {/* Submission Button */}
+      {/* Submission Actions */}
       <div className="flex items-center justify-between pt-4 border-t border-gray-100">
         {isWizard ? (
           <button
+            type="button"
             onClick={onBack}
-            className="px-6 py-2.5 border border-gray-200 text-gray-700 text-sm font-semibold rounded-xl hover:bg-gray-50 active:scale-[0.98] transition-all"
+            className="px-5 py-2 border border-gray-200 text-gray-700 text-xs font-medium rounded-lg hover:bg-gray-50 transition-colors cursor-pointer"
           >
             Back
           </button>
         ) : (
-          <div /> // spacer
+          <div />
         )}
-        
-        <div className="flex items-center gap-3">
-          {currentStatus === "REJECTED" && !isWizard && (
+
+        <div className="flex items-center gap-2.5">
+          {inModal && onCancel ? (
             <button
-              onClick={() => setForceShowForm(false)}
-              className="px-4 py-2 border border-gray-200 text-gray-700 hover:bg-gray-50 text-xs font-semibold rounded-xl transition-all shrink-0"
+              type="button"
+              onClick={onCancel}
+              className="px-4 py-2 border border-gray-200 text-gray-700 hover:bg-gray-50 text-xs font-medium rounded-lg transition-colors cursor-pointer"
             >
               Cancel
             </button>
+          ) : (
+            currentStatus === "REJECTED" && !isWizard && (
+              <button
+                type="button"
+                onClick={() => setForceShowForm(false)}
+                className="px-4 py-2 border border-gray-200 text-gray-700 hover:bg-gray-50 text-xs font-medium rounded-lg transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+            )
           )}
-          
+
           <button
+            type="button"
             onClick={handleSubmit}
             disabled={submitting || !frontFile}
-            className={`px-6 py-2.5 bg-brand-600 text-white text-sm font-semibold rounded-xl hover:bg-brand-700 active:scale-[0.98] transition-all shadow-sm flex items-center justify-center gap-2 ${
+            className={`px-5 py-2.5 bg-[#026d77] text-white text-xs font-semibold rounded-lg hover:bg-[#025860] transition-colors flex items-center justify-center gap-2 cursor-pointer ${
               (!frontFile || submitting) ? "opacity-50 cursor-not-allowed" : ""
             }`}
           >
             {submitting ? (
               <>
-                <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin animate-duration-150" />
-                Submitting Request...
+                <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                Submitting...
               </>
             ) : (
-              "Submit For Verification"
+              "Submit ID Proof"
             )}
           </button>
 
           {isWizard && (
             <button
+              type="button"
               onClick={onNext}
-              className="px-6 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm font-semibold rounded-xl active:scale-[0.98] transition-all"
+              className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-medium rounded-lg transition-colors cursor-pointer"
             >
-              Skip / Next Step
+              Skip / Next
             </button>
           )}
         </div>

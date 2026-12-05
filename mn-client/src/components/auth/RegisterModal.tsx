@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, ArrowLeft, CheckCircle2, ShieldCheck } from "lucide-react";
+import { X, ArrowLeft, CheckCircle2, ShieldCheck, Mail, MessageSquare } from "lucide-react";
 
 import { LOCATIONS, COUNTRY_CODES } from "@/lib/constants";
 import { API_URL } from "@/lib/config";
@@ -85,7 +85,7 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
     const errors = {
       mobile: validateMobile(formData.countryCode, formData.mobile) || undefined,
       password: validatePassword(formData.password) || undefined,
-      email: validateEmail(formData.email) || undefined,
+      email: validateEmail(formData.email.trim()) || undefined,
     };
 
     setFieldErrors(errors);
@@ -106,7 +106,7 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
     } else {
       setFieldErrors((prev) => ({
         ...prev,
-        email: validateEmail(formData.email) || undefined,
+        email: validateEmail(formData.email.trim()) || undefined,
       }));
     }
   };
@@ -188,10 +188,14 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
 
   // OTP verification state
   const [showOtpScreen, setShowOtpScreen] = useState(false);
+  const [otpChannel, setOtpChannel] = useState<"WHATSAPP" | "EMAIL">("WHATSAPP");
   const [otpDigits, setOtpDigits] = useState(["", "", "", "", "", ""]);
   const [otpError, setOtpError] = useState<string | null>(null);
   const [otpInfo, setOtpInfo] = useState<string | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const [showResendEmailInput, setShowResendEmailInput] = useState(false);
+  const [resendEmailInput, setResendEmailInput] = useState("");
   const [verified, setVerified] = useState(false);
   const [registeredUserId, setRegisteredUserId] = useState<number | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -537,7 +541,7 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
           formData.password.trim().length >= 6 &&
           !validateMobile(formData.countryCode, formData.mobile) &&
           !validatePassword(formData.password) &&
-          !validateEmail(formData.email)
+          !validateEmail(formData.email.trim())
         );
       default: return false;
     }
@@ -551,6 +555,7 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
 
     setIsSubmitting(true);
     try {
+      const cleanEmail = formData.email.trim();
       const payload = {
         profile_for: formData.profileFor,
         gender: formData.gender,
@@ -562,9 +567,9 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
         dob: formData.dateOfBirth,
         cast: formData.caste,
         marital_status: formData.maritalStatus,
-        email: formData.email || undefined,
+        email: cleanEmail || undefined,
         referred_by_code: formData.referralCode || undefined,
-        channel: "WHATSAPP",
+        channel: otpChannel,
       };
 
       const response = await fetch(`${API_URL}/user/register`, {
@@ -573,7 +578,7 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
         body: JSON.stringify(payload)
       });
 
-      let data: { success?: boolean; message?: string; otp?: string; unverified?: boolean; user?: { id?: number } };
+      let data: { success?: boolean; message?: string; otpDeliveryError?: string; unverified?: boolean; user?: { id?: number } };
       try {
         data = await response.json();
       } catch {
@@ -584,18 +589,16 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
         throw new Error(data.message || "Registration failed. Please check your details.");
       }
 
-      if (data.otp && typeof data.otp === "string") {
-        setOtpDigits(data.otp.split(""));
-      }
+      setOtpDigits(["", "", "", "", "", ""]);
 
       if (data.user?.id != null) {
         setRegisteredUserId(data.user.id);
       }
 
-      if (data.unverified) {
-        setOtpInfo(data.message || null);
-        setOtpError(null);
-        setResendCooldown(30);
+      if (data.unverified || data.otpDeliveryError) {
+        setOtpInfo(data.otpDeliveryError ? null : (data.message || null));
+        setOtpError(data.otpDeliveryError || null);
+        setResendCooldown(data.otpDeliveryError ? 0 : 30);
         setShowOtpScreen(true);
       } else {
         setOtpInfo(null);
@@ -664,14 +667,16 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
     setIsVerifying(true);
     setOtpError(null);
     try {
+      const cleanEmail = (resendEmailInput || formData.email).trim();
       const response = await fetch(`${API_URL}/otp/verify-otp`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           phoneNumber: formData.countryCode + formData.mobile,
+          email: cleanEmail || undefined,
           otpCode: otpDigits,
           userId: registeredUserId,
-          channel: "WHATSAPP",
+          channel: otpChannel,
         })
       });
 
@@ -706,15 +711,31 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
     }
   };
 
-  const handleResendOtp = async () => {
-    if (resendCooldown > 0) return;
+  const handleResendOtp = async (overrideChannel?: "WHATSAPP" | "EMAIL", explicitEmail?: string) => {
+    const targetChannel = overrideChannel || otpChannel;
+    const isSwitchingChannel = Boolean(overrideChannel && overrideChannel !== otpChannel);
+    if (!isSwitchingChannel && resendCooldown > 0) return;
+
+    const cleanEmail = (explicitEmail ?? (resendEmailInput || formData.email)).trim();
+    if (targetChannel === "EMAIL") {
+      const emailErr = cleanEmail ? validateEmail(cleanEmail) : "Please enter your email address";
+      if (emailErr) {
+        setShowResendEmailInput(true);
+        setOtpError(emailErr);
+        return;
+      }
+    }
+
+    setIsResending(true);
+    setOtpError(null);
     try {
       const response = await fetch(`${API_URL}/otp/resend-otp`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           phoneNumber: formData.countryCode + formData.mobile,
-          channel: "WHATSAPP",
+          email: cleanEmail || undefined,
+          channel: targetChannel,
           purpose: "VERIFICATION",
         })
       });
@@ -722,15 +743,24 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
       if (!response.ok || data.success === false) {
         throw new Error(data.message || "Failed to resend OTP");
       }
-      if (data.otp && typeof data.otp === "string") {
-        setOtpDigits(data.otp.split(""));
+      if (cleanEmail && cleanEmail !== formData.email) {
+        setFormData((prev) => ({ ...prev, email: cleanEmail }));
       }
+      setShowResendEmailInput(false);
+      setOtpChannel(targetChannel);
+      setOtpDigits(["", "", "", "", "", ""]);
       setResendCooldown(30);
       setOtpError(null);
-      setOtpInfo(null);
+      setOtpInfo(
+        targetChannel === "EMAIL"
+          ? `Verification code sent to ${maskedEmail(cleanEmail)}`
+          : `Verification code sent to WhatsApp ${formData.countryCode} ${maskedPhone()}`
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to resend OTP. Please try again.";
       setOtpError(msg);
+    } finally {
+      setIsResending(false);
     }
   };
 
@@ -738,6 +768,13 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
     const phone = formData.mobile;
     if (phone.length <= 4) return phone;
     return phone.slice(0, 2) + "****" + phone.slice(-2);
+  };
+
+  const maskedEmail = (emailOverride?: string) => {
+    const cleanEmail = (emailOverride ?? (resendEmailInput || formData.email)).trim();
+    const [local, domain] = cleanEmail.split("@");
+    if (!domain) return cleanEmail;
+    return `${local.slice(0, 2)}***@${domain}`;
   };
 
   if (!isOpen) return null;
@@ -793,8 +830,12 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
             {/* Header */}
             <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-white shrink-0">
               <div>
-                <h2 className="text-lg font-bold text-gray-900">Verify WhatsApp OTP</h2>
-                <p className="text-xs font-medium text-emerald-700">Enter code sent to {formData.countryCode} {maskedPhone()}</p>
+                <h2 className="text-lg font-bold text-gray-900">
+                  {otpChannel === "EMAIL" ? "Verify Email OTP" : "Verify WhatsApp OTP"}
+                </h2>
+                <p className="text-xs font-medium text-emerald-700">
+                  Enter code sent to {otpChannel === "EMAIL" ? maskedEmail() : `${formData.countryCode} ${maskedPhone()}`}
+                </p>
               </div>
               <button onClick={onClose} className="p-2 -mr-2 text-gray-400 hover:text-gray-700 rounded-lg hover:bg-gray-50 transition-colors">
                 <X className="w-5 h-5" />
@@ -802,13 +843,16 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
             </div>
 
             {/* OTP Body */}
-            <div className="p-6 flex flex-col items-center">
+            <div className="p-6 flex flex-col items-center overflow-y-auto">
               <div className="w-14 h-14 bg-emerald-50 rounded-2xl flex items-center justify-center mb-6">
                 <ShieldCheck className="w-7 h-7 text-emerald-600" />
               </div>
 
               <p className="text-sm text-gray-500 text-center mb-6">
-                We&apos;ve sent a 6-digit verification code to your WhatsApp at <strong className="text-gray-900 font-semibold">{formData.countryCode} {maskedPhone()}</strong>. Enter it below to verify your account.
+                We&apos;ve sent a 6-digit verification code to your {otpChannel === "EMAIL" ? "email at" : "WhatsApp at"}{" "}
+                <strong className="text-gray-900 font-semibold">
+                  {otpChannel === "EMAIL" ? maskedEmail() : `${formData.countryCode} ${maskedPhone()}`}
+                </strong>. Enter it below to verify your account.
               </p>
 
                 {otpInfo && (
@@ -843,17 +887,67 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
                   ))}
                 </div>
 
-                {/* Resend */}
-                <p className="text-sm text-gray-400 mb-6">
-                  Didn&apos;t receive the code?{" "}
-                  {resendCooldown > 0 ? (
-                    <span className="text-gray-500 font-medium">Resend in {resendCooldown}s</span>
-                  ) : (
-                    <button onClick={handleResendOtp} className="text-brand-600 font-semibold hover:text-brand-700 transition-colors">
-                      Resend OTP
+                {/* Resend Channel Selector */}
+                <div className="w-full pt-3 border-t border-gray-100">
+                  <p className="text-xs font-medium text-gray-500 text-center mb-2.5">
+                    Didn&apos;t receive the code? Resend via:
+                  </p>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handleResendOtp("WHATSAPP")}
+                      disabled={isResending || (otpChannel === "WHATSAPP" && resendCooldown > 0)}
+                      className={`py-2.5 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+                        otpChannel === "WHATSAPP" && resendCooldown > 0
+                          ? "bg-gray-50 border-gray-200 text-gray-400 cursor-not-allowed"
+                          : "bg-emerald-50/70 border-emerald-200 text-emerald-700 hover:bg-emerald-100 active:scale-[0.98]"
+                      }`}
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      {otpChannel === "WHATSAPP" && resendCooldown > 0 ? `WhatsApp (${resendCooldown}s)` : "WhatsApp"}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!formData.email.trim()) {
+                          setShowResendEmailInput(true);
+                          setOtpError(null);
+                        } else {
+                          handleResendOtp("EMAIL");
+                        }
+                      }}
+                      disabled={isResending || (otpChannel === "EMAIL" && resendCooldown > 0)}
+                      className={`py-2.5 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+                        otpChannel === "EMAIL" && resendCooldown > 0
+                          ? "bg-gray-50 border-gray-200 text-gray-400 cursor-not-allowed"
+                          : "bg-brand-50/70 border-brand-200 text-brand-700 hover:bg-brand-100 active:scale-[0.98]"
+                      }`}
+                    >
+                      <Mail className="w-3.5 h-3.5" />
+                      {otpChannel === "EMAIL" && resendCooldown > 0 ? `Email (${resendCooldown}s)` : "Email"}
+                    </button>
+                  </div>
+
+                  {showResendEmailInput && (
+                    <div className="mt-3 flex gap-2">
+                      <input
+                        type="email"
+                        value={resendEmailInput}
+                        onChange={(e) => setResendEmailInput(e.target.value)}
+                        placeholder="Enter your email address"
+                        className="flex-1 px-3 py-2 rounded-xl border border-gray-200 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleResendOtp("EMAIL", resendEmailInput)}
+                        disabled={isResending || !resendEmailInput.trim()}
+                        className="px-3.5 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold hover:bg-brand-700 disabled:opacity-50"
+                      >
+                        Send
+                      </button>
+                    </div>
                   )}
-                </p>
+                </div>
               </div>
 
               {/* Verify button */}
@@ -874,24 +968,6 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
                 </button>
               </div>
             </>
-
-            /* ── Registration success flash ── */
-          ) : success ? (
-            <div className="p-8 text-center flex flex-col items-center justify-center min-h-[300px]">
-              <motion.div
-                initial={{ scale: 0 }}
-                animate={{ scale: 1 }}
-                transition={{ type: "spring", stiffness: 200, damping: 15 }}
-                className="w-16 h-16 bg-brand-100 text-brand-600 rounded-full flex items-center justify-center mb-4"
-              >
-                <CheckCircle2 className="w-8 h-8" />
-              </motion.div>
-              <h2 className="text-2xl font-bold text-gray-900 mb-2">Registration Successful!</h2>
-              <p className="text-gray-500 text-sm">An OTP has been sent to your mobile number. Preparing verification...</p>
-              <div className="mt-4">
-                <span className="w-5 h-5 border-2 border-brand-200 border-t-brand-600 rounded-full animate-spin inline-block" />
-              </div>
-            </div>
 
             /* ── Registration form steps ── */
           ) : (

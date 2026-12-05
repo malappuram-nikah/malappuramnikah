@@ -7,6 +7,7 @@ import { getAccountBlockForUser } from "../../infrastructure/helpers/accountStat
 import prisma from "../../infrastructure/prisma/prisamClient";
 import { OtpChannel, OtpPurpose } from "../../domain/entities/otp-core.interface";
 import { OtpRepository } from "../../infrastructure/repositories/OtpRepository";
+import { OtpDeliveryError } from "../../infrastructure/service/OtpDeliveryResolver";
 
 export class OtpController {
   private otpRepository = new OtpRepository();
@@ -83,9 +84,8 @@ export class OtpController {
         });
       }
 
-      let generatedOtp: string;
       try {
-        generatedOtp = await this.sendOtpUseCase.execute(
+        await this.sendOtpUseCase.execute(
           user.mobile_number,
           targetEmail,
           `${user.first_name || ""} ${user.last_name || ""}`,
@@ -93,19 +93,30 @@ export class OtpController {
           purpose
         );
       } catch (useCaseError: any) {
-        return res.status(429).json({
+        const statusCode = useCaseError instanceof OtpDeliveryError
+          ? useCaseError.statusCode
+          : (useCaseError?.message?.toLowerCase().includes("wait") ? 429 : 502);
+        return res.status(statusCode).json({
           success: false,
-          message: useCaseError.message || "Please wait before requesting another verification code.",
+          message: useCaseError.message || "Failed to send verification code.",
         });
       }
 
+      const maskedEmail = targetEmail && targetEmail.includes("@")
+        ? targetEmail.replace(/^(.{1,2})[^@]*(@.*)$/, "$1***$2")
+        : undefined;
+      const maskedMobile = user.mobile_number
+        ? user.mobile_number.replace(/^(\+\d{1,3}\d{2})\d+(\d{2})$/, "$1****$2")
+        : undefined;
+
       const responseBody: Record<string, unknown> = {
         success: true,
-        message: `Verification code sent successfully.`,
+        channel,
+        maskedRecipient: channel === "EMAIL" ? maskedEmail : maskedMobile,
+        message: channel === "EMAIL"
+          ? `Verification code sent to your email.`
+          : `Verification code sent to your WhatsApp.`,
       };
-      if (process.env.NODE_ENV !== "production") {
-        responseBody.otp = generatedOtp;
-      }
       return res.status(200).json(responseBody);
     } catch (error: any) {
       console.error("Resend OTP error:", error);
@@ -135,8 +146,7 @@ export class OtpController {
       }
 
       const lookupKey = user.mobile_number || targetInput;
-      const isValid = await this.verifyOtpUseCase.execute(lookupKey, codeString, channel, purpose)
-        || await this.verifyOtpUseCase.execute(targetInput, codeString, channel, purpose);
+      const isValid = await this.verifyOtpUseCase.execute(lookupKey, codeString, channel, purpose);
 
       if (!isValid) {
         return res.status(400).json({ success: false, message: "Invalid verification code. Please check and try again." });

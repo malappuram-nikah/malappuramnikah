@@ -1,6 +1,6 @@
 import { IOtpRepository } from "../../../domain/interfaces/IOtpRepository";
 import { OtpService } from "../../services/OtpService";
-import { OtpDeliveryResolver } from "../../../infrastructure/service/OtpDeliveryResolver";
+import { OtpDeliveryError, OtpDeliveryResolver } from "../../../infrastructure/service/OtpDeliveryResolver";
 import { OtpChannel, OtpPurpose } from "../../../domain/entities/otp-core.interface";
 
 export class SendOtpUseCase {
@@ -20,7 +20,9 @@ export class SendOtpUseCase {
     });
 
     if (!result.success || !result.otpCode) {
-      throw new Error(result.message || "Failed to generate OTP");
+      const isCooldown = result.message?.toLowerCase().includes("wait");
+      const statusCode = isCooldown ? 429 : 400;
+      throw new OtpDeliveryError(result.message || "Failed to generate OTP", statusCode);
     }
 
     const otpCode = result.otpCode;
@@ -30,14 +32,31 @@ export class SendOtpUseCase {
 
     const provider = OtpDeliveryResolver.resolveProvider(channel);
     try {
-      await provider.sendOtp({
+      const deliveryResult = await provider.sendOtp({
         recipient,
         otpCode,
         name: recipientName,
         purpose,
       });
-    } catch (err) {
+
+      if (!deliveryResult.success) {
+        if (result.userId && typeof this.otpRepository.deleteUserOtps === "function") {
+          await this.otpRepository.deleteUserOtps(result.userId, channel, purpose);
+        }
+        throw new OtpDeliveryError(
+          deliveryResult.message || `Failed to deliver ${channel.toLowerCase()} verification code.`,
+          502
+        );
+      }
+    } catch (err: any) {
+      if (result.userId && typeof this.otpRepository.deleteUserOtps === "function") {
+        await this.otpRepository.deleteUserOtps(result.userId, channel, purpose);
+      }
       console.error(`[OTP DELIVERY ERROR] Channel ${channel} delivery failed:`, err);
+      if (err instanceof OtpDeliveryError) {
+        throw err;
+      }
+      throw new OtpDeliveryError(err?.message || `Failed to deliver ${channel.toLowerCase()} verification code.`, 502);
     }
 
     return otpCode;

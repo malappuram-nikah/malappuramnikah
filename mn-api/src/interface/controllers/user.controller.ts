@@ -52,13 +52,19 @@ export class UserController {
       console.log("User from use case:", user);
 
       const channel = reqChannel === "EMAIL" ? "EMAIL" : "WHATSAPP";
-      const generatedOtp = await this.sendOtp.execute(
-        phoneNumber,
-        req.body.email,
-        `${req.body.first_name || ""} ${req.body.last_name || ""}`.trim(),
-        channel,
-        "VERIFICATION"
-      );
+      let otpDeliveryError: string | undefined;
+      try {
+        await this.sendOtp.execute(
+          phoneNumber,
+          req.body.email,
+          `${req.body.first_name || ""} ${req.body.last_name || ""}`.trim(),
+          channel,
+          "VERIFICATION"
+        );
+      } catch (otpErr: any) {
+        otpDeliveryError = otpErr?.message || "Failed to send verification code.";
+        console.warn("[REGISTER OTP WARN]", otpDeliveryError);
+      }
       const { password: _password, ...safeUser } = user as any;
 
       if (isUnverified) {
@@ -67,8 +73,10 @@ export class UserController {
           .json({
             success: true,
             unverified: true,
-            message: "Your account has already been created but is not yet verified. Please verify your OTP to activate your account.",
-            ...(process.env.NODE_ENV !== "production" ? { otp: generatedOtp } : {}),
+            message: otpDeliveryError
+              ? "Your account has already been created, but sending the verification code failed. Please tap Resend OTP or try another channel."
+              : "Your account has already been created but is not yet verified. Please verify your OTP to activate your account.",
+            ...(otpDeliveryError ? { otpDeliveryError } : {}),
             user: safeUser
           });
       }
@@ -77,8 +85,10 @@ export class UserController {
         .status(200)
         .json({
           success: true,
-          message: "Registration successful",
-          ...(process.env.NODE_ENV !== "production" ? { otp: generatedOtp } : {}),
+          message: otpDeliveryError
+            ? "Account created, but sending the verification code failed. Please tap Resend OTP or try another channel."
+            : "Registration successful",
+          ...(otpDeliveryError ? { otpDeliveryError } : {}),
           user: safeUser
         });
     } catch (error: any) {

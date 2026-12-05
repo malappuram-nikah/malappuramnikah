@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { OtpRepository } from "../../infrastructure/repositories/OtpRepository";
+import prisma from "../../infrastructure/prisma/prisamClient";
 import {
   OtpChannel,
   OtpPurpose,
@@ -82,7 +83,7 @@ export class OtpService {
   /**
    * Core verification method.
    * Handles dual-verification (SHA-256 hash vs legacy plaintext), attempt limits (max 5),
-   * expiration checks, and single-use consumption.
+   * expiration checks, and single-use consumption (unless consume=false for multi-step reset).
    */
   public static async verifyOtp(params: {
     targetIdentifier: string;
@@ -90,8 +91,16 @@ export class OtpService {
     channel?: OtpChannel;
     purpose?: OtpPurpose;
     maxAttempts?: number;
+    consume?: boolean;
   }): Promise<OtpVerifyResult> {
-    const { targetIdentifier, otpCode, channel = "EMAIL", purpose = "VERIFICATION", maxAttempts = 5 } = params;
+    const {
+      targetIdentifier,
+      otpCode,
+      channel = "EMAIL",
+      purpose = "VERIFICATION",
+      maxAttempts = 5,
+      consume = true,
+    } = params;
     const codeString = (Array.isArray(otpCode) ? otpCode.join("") : String(otpCode)).trim();
 
     if (!codeString) {
@@ -120,9 +129,16 @@ export class OtpService {
     const isPlaintextMatch = activeRecord.otp_code === codeString;
 
     if (isHashMatch || isPlaintextMatch) {
-      // Single-use consumption: Delete OTP record immediately
-      await this.repository.deleteOtpRecord(activeRecord.id);
-      console.log(`[OTP SERVICE SUCCESS] OTP verified & consumed for user #${user.id} (${channel}/${purpose})`);
+      if (consume) {
+        await this.repository.deleteOtpRecord(activeRecord.id);
+        console.log(`[OTP SERVICE SUCCESS] OTP verified & consumed for user #${user.id} (${channel}/${purpose})`);
+      } else {
+        await prisma.verify.update({
+          where: { id: activeRecord.id },
+          data: { is_verified: true },
+        });
+        console.log(`[OTP SERVICE SUCCESS] OTP pre-verified for user #${user.id} (${channel}/${purpose})`);
+      }
       return { valid: true, message: "OTP verified successfully." };
     }
 
@@ -142,5 +158,58 @@ export class OtpService {
     }
 
     return { valid: false, message: "Invalid or expired verification code." };
+  }
+
+  public static async clearPendingOtps(
+    userId: number,
+    channel?: OtpChannel,
+    purpose?: OtpPurpose
+  ): Promise<void> {
+    await this.repository.deleteUserOtps(userId, channel, purpose);
+  }
+
+  /**
+   * Verifies and consumes a PASSWORD_RESET OTP (either already pre-verified in step 2 or unverified).
+   */
+  public static async verifyAndConsumeResetOtp(params: {
+    targetIdentifier: string;
+    otpCode: string;
+    channel?: OtpChannel;
+  }): Promise<OtpVerifyResult> {
+    const { targetIdentifier, otpCode, channel = "EMAIL" } = params;
+    const codeString = (otpCode || "").trim();
+    if (!codeString) {
+      return { valid: false, message: "Verification code is required." };
+    }
+
+    const user = await this.repository.findUserByIdentifier(targetIdentifier);
+    if (!user) {
+      return { valid: false, message: "User account not found." };
+    }
+
+    const record = await prisma.verify.findFirst({
+      where: {
+        user_id: user.id,
+        channel,
+        purpose: "PASSWORD_RESET",
+        expires_at: { gte: new Date() },
+      },
+      orderBy: { created_at: "desc" },
+    });
+
+    if (!record) {
+      return { valid: false, message: "Invalid or expired verification code.", expired: true };
+    }
+
+    const inputHash = this.hashOtp(codeString);
+    if (record.otp_code !== inputHash && record.otp_code !== codeString) {
+      return { valid: false, message: "Invalid or expired verification code." };
+    }
+
+    await prisma.verify.deleteMany({
+      where: { user_id: user.id, purpose: "PASSWORD_RESET" },
+    });
+
+    return { valid: true, message: "Verification code confirmed." };
   }
 }

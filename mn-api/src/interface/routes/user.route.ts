@@ -1001,25 +1001,74 @@ user_route.post("/forgot-password", async (req: Request, res: Response) => {
         }
 
         const { EmailOtpService } = require("../../infrastructure/service/EmailOtpService");
-        const emailResult = await EmailOtpService.sendOtp(targetEmail, otpCode, `${user.first_name || ""} ${user.last_name || ""}`);
+        const emailResult = await EmailOtpService.sendOtp(
+          targetEmail,
+          otpCode,
+          `${user.first_name || ""} ${user.last_name || ""}`,
+          "PASSWORD_RESET"
+        );
         if (!emailResult.success) {
+          await OtpService.clearPendingOtps(user.id, channel, "PASSWORD_RESET");
           console.warn(`[FORGOT PASSWORD WARN] Email delivery failed: ${emailResult.message}`);
+          res.status(502).json({
+            success: false,
+            message: emailResult.message || "Failed to send password reset email. Please try again later."
+          });
+          return;
         }
       } else {
+        await OtpService.clearPendingOtps(user.id, channel, "PASSWORD_RESET");
         res.status(400).json({
           success: false,
           message: "No email address found for this account. Please enter your email address to receive your password reset code."
         });
         return;
       }
+    } else if (channel === "WHATSAPP") {
+      if (!user.mobile_number) {
+        await OtpService.clearPendingOtps(user.id, channel, "PASSWORD_RESET");
+        res.status(400).json({
+          success: false,
+          message: "No mobile number found for this account."
+        });
+        return;
+      }
+
+      const { OtpDeliveryResolver } = require("../../infrastructure/service/OtpDeliveryResolver");
+      const waProvider = OtpDeliveryResolver.resolveProvider("WHATSAPP");
+      const waResult = await waProvider.sendOtp({
+        recipient: user.mobile_number,
+        otpCode,
+        name: `${user.first_name || ""} ${user.last_name || ""}`.trim(),
+        purpose: "PASSWORD_RESET",
+      });
+      if (!waResult.success) {
+        await OtpService.clearPendingOtps(user.id, channel, "PASSWORD_RESET");
+        console.warn(`[FORGOT PASSWORD WARN] WhatsApp delivery failed: ${waResult.message}`);
+        res.status(502).json({
+          success: false,
+          message: waResult.message || "Failed to send WhatsApp verification code. Please try again later."
+        });
+        return;
+      }
     }
+
+    const maskedEmail = targetEmail && targetEmail.includes("@")
+      ? targetEmail.replace(/^(.{1,2})[^@]*(@.*)$/, "$1***$2")
+      : undefined;
+    const maskedMobile = user.mobile_number
+      ? user.mobile_number.replace(/^(\+\d{1,3}\d{2})\d+(\d{2})$/, "$1****$2")
+      : undefined;
 
     res.status(200).json({
       success: true,
-      message: `Password reset verification code sent.`,
+      channel,
+      maskedRecipient: channel === "WHATSAPP" ? maskedMobile : maskedEmail,
+      message: channel === "WHATSAPP"
+        ? `Password reset verification code sent to your WhatsApp.`
+        : `Password reset verification code sent to your email.`,
       email: targetEmail,
-      identifier: input,
-      devOtp: process.env.NODE_ENV !== "production" ? otpCode : undefined
+      identifier: input
     });
   } catch (err: any) {
     console.error("Forgot password error:", err);
@@ -1074,6 +1123,7 @@ user_route.post("/verify-reset-code", async (req: Request, res: Response) => {
       otpCode: otp,
       channel,
       purpose: "PASSWORD_RESET",
+      consume: false,
     });
 
     if (!verifyResult.valid) {
@@ -1132,6 +1182,21 @@ user_route.post("/reset-password", async (req: Request, res: Response) => {
 
     if (!user) {
       res.status(404).json({ success: false, message: "User account not found." });
+      return;
+    }
+
+    const { OtpService } = require("../../applications/services/OtpService");
+    const resetChannel = (req.body.channel === "WHATSAPP" ? "WHATSAPP" : "EMAIL") as "EMAIL" | "WHATSAPP";
+    const otpCheck = await OtpService.verifyAndConsumeResetOtp({
+      targetIdentifier: input,
+      otpCode: otp,
+      channel: resetChannel,
+    });
+    if (!otpCheck.valid) {
+      res.status(400).json({
+        success: false,
+        message: otpCheck.message || "Invalid or expired verification code. Please request a new code."
+      });
       return;
     }
 

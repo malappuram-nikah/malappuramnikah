@@ -5,11 +5,11 @@ export class EmailOtpProvider implements IOtpDeliveryProvider {
   public readonly channel: string = "EMAIL";
 
   async sendOtp(input: SendOtpDeliveryInput): Promise<SendOtpDeliveryResult> {
-    const { recipient, otpCode, name } = input;
+    const { recipient, otpCode, name, purpose } = input;
 
-    console.log(`[OTP DELIVERY] Requesting Email delivery to ${recipient} (purpose=${input.purpose || "VERIFICATION"})`);
+    console.log(`[OTP DELIVERY] Requesting Email delivery to ${recipient} (purpose=${purpose || "VERIFICATION"})`);
 
-    const result = await EmailOtpService.sendOtp(recipient, otpCode, name);
+    const result = await EmailOtpService.sendOtp(recipient, otpCode, name, purpose);
 
     return {
       success: result.success,
