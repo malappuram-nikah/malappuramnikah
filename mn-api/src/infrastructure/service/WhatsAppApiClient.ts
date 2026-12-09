@@ -54,6 +54,16 @@ export class WhatsAppApiClient {
    */
   public static formatPhoneNumber(mobile: string): string {
     let cleaned = mobile.replace(/[^0-9]/g, "");
+    if (cleaned.startsWith("00")) {
+      cleaned = cleaned.slice(2);
+    }
+
+    // Strip accidental trunk '0' after country code (e.g. 971050... -> 97150..., 44079... -> 4479...)
+    const trunkPrefixMatch = cleaned.match(/^(971|966|974|968|965|973|91|44)0+(\d{7,})$/);
+    if (trunkPrefixMatch) {
+      cleaned = `${trunkPrefixMatch[1]}${trunkPrefixMatch[2]}`;
+    }
+
     if (cleaned.length === 10) {
       cleaned = `91${cleaned}`;
     }
