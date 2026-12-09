@@ -39,7 +39,7 @@ export class UserController {
 
     try {
       console.log("Request body:", req.body);
-      const phoneNumber = req.body.mobile_number;
+      const phoneNumber = RegisterUser.normalizeMobileNumber(req.body.mobile_number);
 
       // Check if user exists and is unverified (status is 'in_active')
       const existingUser = await prisma.user.findUnique({
@@ -55,7 +55,7 @@ export class UserController {
       let otpDeliveryError: string | undefined;
       try {
         await this.sendOtp.execute(
-          phoneNumber,
+          user.mobile_number || phoneNumber,
           req.body.email,
           `${req.body.first_name || ""} ${req.body.last_name || ""}`.trim(),
           channel,
