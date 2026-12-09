@@ -20,8 +20,6 @@ export default function ForgotPasswordPage() {
   const [canonicalIdentifier, setCanonicalIdentifier] = useState("");
   const [resetChannel, setResetChannel] = useState<"EMAIL" | "WHATSAPP">("EMAIL");
   const [maskedRecipient, setMaskedRecipient] = useState("");
-  const [showResendEmailPrompt, setShowResendEmailPrompt] = useState(false);
-  const [resendEmailValue, setResendEmailValue] = useState("");
   const [otp, setOtp] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -75,7 +73,6 @@ export default function ForgotPasswordPage() {
       if (data.maskedRecipient) setMaskedRecipient(data.maskedRecipient);
       if (data.email) setCanonicalEmail(data.email);
       if (data.identifier) setCanonicalIdentifier(data.identifier);
-      setShowResendEmailPrompt(false);
       setResendTimer(60);
       setStep(2);
     } catch (err: any) {
@@ -170,40 +167,30 @@ export default function ForgotPasswordPage() {
   };
 
   // Resend OTP trigger via chosen channel (WhatsApp or Email)
-  const handleResend = async (targetChannel: "EMAIL" | "WHATSAPP" = resetChannel, explicitEmail?: string) => {
+  const handleResend = async (targetChannel: "EMAIL" | "WHATSAPP" = resetChannel) => {
     const isSwitchingChannel = targetChannel !== resetChannel;
     if (!isSwitchingChannel && resendTimer > 0) return;
-    if (targetChannel === "EMAIL" && explicitEmail !== undefined && !explicitEmail.trim()) {
-      setError("Please enter your email address.");
-      return;
-    }
 
     setIsLoading(true);
     setError(null);
 
     try {
       const targetInput = canonicalIdentifier || canonicalEmail || email.trim();
-      const providedEmail = (explicitEmail ?? (resendEmailValue || canonicalEmail || (email.includes("@") ? email : ""))).trim();
       const res = await fetch(`${API_URL}/user/forgot-password`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           identifier: targetInput,
-          email: providedEmail || targetInput,
           channel: targetChannel,
         }),
       });
 
       const data = await res.json();
       if (!res.ok || !data.success) {
-        if (targetChannel === "EMAIL" && /enter your email/i.test(data.message || "")) {
-          setShowResendEmailPrompt(true);
-        }
         throw new Error(data.message || "Failed to resend OTP.");
       }
 
       setResetChannel(targetChannel);
-      setShowResendEmailPrompt(false);
       if (data.maskedRecipient) setMaskedRecipient(data.maskedRecipient);
       if (data.email) setCanonicalEmail(data.email);
       setOtp("");
@@ -312,6 +299,42 @@ export default function ForgotPasswordPage() {
                 </div>
               </div>
 
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-2">Send Reset Code Via</label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetChannel("EMAIL");
+                      setError(null);
+                    }}
+                    className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                      resetChannel === "EMAIL"
+                        ? "bg-brand-50 border-brand-500 text-brand-700 ring-2 ring-brand-500/20"
+                        : "bg-white border-gray-200 text-gray-600 hover:bg-gray-50"
+                    }`}
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    Email
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetChannel("WHATSAPP");
+                      setError(null);
+                    }}
+                    className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                      resetChannel === "WHATSAPP"
+                        ? "bg-emerald-50 border-emerald-500 text-emerald-700 ring-2 ring-emerald-500/20"
+                        : "bg-white border-gray-200 text-gray-600 hover:bg-gray-50"
+                    }`}
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    WhatsApp
+                  </button>
+                </div>
+              </div>
+
               <button
                 type="submit"
                 disabled={isLoading}
@@ -392,7 +415,6 @@ export default function ForgotPasswordPage() {
                   type="button"
                   onClick={() => {
                     setStep(1);
-                    setShowResendEmailPrompt(false);
                     setError(null);
                   }}
                   className="text-gray-500 hover:text-gray-700 flex items-center gap-1 font-semibold"
@@ -431,26 +453,6 @@ export default function ForgotPasswordPage() {
                   {resetChannel === "EMAIL" && resendTimer > 0 ? `Email (${resendTimer}s)` : "Email"}
                 </button>
               </div>
-
-              {showResendEmailPrompt && (
-                <div className="flex gap-2">
-                  <input
-                    type="email"
-                    value={resendEmailValue}
-                    onChange={(e) => setResendEmailValue(e.target.value)}
-                    placeholder="Enter email address for reset code"
-                    className="flex-1 px-3 py-2 rounded-xl border border-gray-200 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleResend("EMAIL", resendEmailValue)}
-                    disabled={isLoading || !resendEmailValue.trim()}
-                    className="px-3.5 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold hover:bg-brand-700 disabled:opacity-50"
-                  >
-                    Send
-                  </button>
-                </div>
-              )}
             </div>
           </motion.div>
         )}

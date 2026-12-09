@@ -116,10 +116,10 @@ export function validatePassword(password: string): string | null {
 }
 
 export function validateEmail(email: string): string | null {
-  if (!email) {
-    return null;
+  if (!email || !email.trim()) {
+    return "Email address is required";
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
     return "Enter a valid email address";
   }
   return null;

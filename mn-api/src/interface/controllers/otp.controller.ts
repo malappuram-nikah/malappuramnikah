@@ -29,13 +29,9 @@ export class OtpController {
       }
 
       const isEmailInput = targetInput.includes("@");
-      const providedEmail = isEmailInput ? targetInput.toLowerCase() : (email || "").toString().trim().toLowerCase();
 
-      // Find user by mobile_number OR email address across all international country formats
-      let user = await this.otpRepository.findUserByIdentifier(targetInput);
-      if (!user && providedEmail) {
-        user = await this.otpRepository.findUserByIdentifier(providedEmail);
-      }
+      // Find user strictly by the primary identifier provided (mobile_number or existing email)
+      const user = await this.otpRepository.findUserByIdentifier(targetInput);
 
       if (!user) {
         return res.status(404).json({ success: false, message: "No account found matching this mobile number or email address." });
@@ -50,37 +46,20 @@ export class OtpController {
         });
       }
 
-      // Save missing email if provided
-      if (providedEmail && (!user.email || user.email.trim() === "")) {
-        const existingEmailAccount = await prisma.user.findFirst({
-          where: {
-            email: { equals: providedEmail, mode: "insensitive" },
-            id: { not: user.id }
-          }
-        });
+      // Only send Email OTP to an email address already stored on this account (never bind unverified emails here)
+      const storedDraftEmail = ((user.profile_details as any)?.mn_basic_details_draft?.email || "").toString().trim().toLowerCase();
+      const storedEmail = (user.email && user.email.includes("@"))
+        ? user.email.trim().toLowerCase()
+        : (storedDraftEmail.includes("@") ? storedDraftEmail : undefined);
 
-        if (existingEmailAccount) {
-          return res.status(400).json({
-            success: false,
-            message: "This email address is already registered to another account. Please use a different email."
-          });
-        }
-
-        user = await prisma.user.update({
-          where: { id: user.id },
-          data: { email: providedEmail }
-        });
-        console.log(`[USER EMAIL BOUND] Saved missing email ${providedEmail} to user account #${user.id}`);
-      }
-
-      const targetEmail = isEmailInput && providedEmail
-        ? providedEmail
-        : (user.email && user.email.includes("@") ? user.email : (providedEmail ? providedEmail : undefined));
+      const targetEmail = isEmailInput
+        ? targetInput.toLowerCase()
+        : storedEmail;
 
       if (channel === "EMAIL" && !targetEmail) {
         return res.status(400).json({
           success: false,
-          message: "Please enter your email address to receive your verification code."
+          message: "No email address is linked to this account. Please sign in with WhatsApp OTP or your password."
         });
       }
 
@@ -163,21 +142,6 @@ export class OtpController {
 
       if (userId && Number(userId) !== user.id) {
         return res.status(400).json({ success: false, message: "User does not match the provided details" });
-      }
-
-      // If email was verified and user had no email in DB, bind it now
-      const isEmail = targetInput.includes("@");
-      if (isEmail && (!user.email || user.email.trim() === "")) {
-        const cleanEmail = targetInput.toLowerCase();
-        const existingEmailAccount = await prisma.user.findFirst({
-          where: { email: { equals: cleanEmail, mode: "insensitive" }, id: { not: user.id } }
-        });
-        if (!existingEmailAccount) {
-          user = await prisma.user.update({
-            where: { id: user.id },
-            data: { email: cleanEmail }
-          });
-        }
       }
 
       if (user.status === "in_active") {

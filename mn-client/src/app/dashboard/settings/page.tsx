@@ -57,6 +57,7 @@ export default function SettingsPage() {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [mobile, setMobile] = useState("");
+  const [email, setEmail] = useState("");
   const [location, setLocation] = useState("");
   const [age, setAge] = useState("");
   const [community, setCommunity] = useState("");
@@ -178,6 +179,7 @@ export default function SettingsPage() {
             setFirstName(currentUser.first_name || "");
             setLastName(currentUser.last_name || "");
             setMobile(currentUser.mobile_number || "");
+            setEmail(currentUser.email || "");
             setLocation(currentUser.location || "");
             
             setUserStatus(currentUser.status || "in_active");
@@ -235,6 +237,7 @@ export default function SettingsPage() {
           setFirstName("");
           setLastName("");
           setMobile("");
+          setEmail("");
           setLocation("");
           setAge("");
           setCommunity("");
@@ -401,11 +404,17 @@ export default function SettingsPage() {
     profileDetails["mn_religious_info_draft"].community = community;
     localStorage.setItem("mn_religious_info_draft", JSON.stringify(profileDetails["mn_religious_info_draft"]));
 
+    const trimmedEmail = email.trim().toLowerCase();
+    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setSaveError("Please enter a valid email address.");
+      return;
+    }
+
     // Save approximate DOB derived from Age
     const birthYear = new Date().getFullYear() - parseInt(age || "24", 10);
     const dobValue = `${birthYear}-01-01`;
 
-    const coreFields = {
+    const coreFields: Record<string, string> = {
       first_name: firstName,
       last_name: lastName,
       mobile_number: mobile,
@@ -415,6 +424,9 @@ export default function SettingsPage() {
       gender: gender,
       profile_for: profileFor
     };
+    if (trimmedEmail) {
+      coreFields.email = trimmedEmail;
+    }
 
     try {
       const token = localStorage.getItem("mn_token");
@@ -771,6 +783,16 @@ export default function SettingsPage() {
                       type: "text", 
                       disabled: true,
                       helper: "🔒 Verified registered mobile number cannot be modified. Contact support to change."
+                    },
+                    {
+                      label: "Email Address",
+                      value: email,
+                      onChange: setEmail,
+                      placeholder: "name@example.com",
+                      type: "email",
+                      helper: email.trim()
+                        ? "Used for Email OTP login and password recovery."
+                        : "Add your email address to enable Email OTP login and password recovery."
                     },
                     { label: "Location",      value: location,    onChange: setLocation,    placeholder: "Select Location", type: "select", options: LOCATIONS },
                     { label: "Age",           value: age,         onChange: setAge,         placeholder: "e.g. 24", type: "number" },

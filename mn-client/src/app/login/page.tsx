@@ -58,8 +58,6 @@ export default function LoginPage() {
   const [otpSent, setOtpSent] = useState(false);
   const [otpIdentifier, setOtpIdentifier] = useState("");
   const [sentRecipientLabel, setSentRecipientLabel] = useState("");
-  const [showResendEmailPrompt, setShowResendEmailPrompt] = useState(false);
-  const [resendEmailValue, setResendEmailValue] = useState("");
   const [resendTimer, setResendTimer] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -177,7 +175,6 @@ export default function LoginPage() {
       setOtpChannel("WHATSAPP");
       setOtpIdentifier(fullPhone);
       setSentRecipientLabel(data.maskedRecipient || getMaskedRecipient("WHATSAPP", fullPhone));
-      setShowResendEmailPrompt(false);
       setOtpSent(true);
       setResendTimer(60);
       setSuccessMsg(data.message || `Verification code sent to your WhatsApp number ${fullPhone}`);
@@ -226,7 +223,6 @@ export default function LoginPage() {
       setOtpChannel("EMAIL");
       setOtpIdentifier(target);
       setSentRecipientLabel(data.maskedRecipient || getMaskedRecipient("EMAIL", target));
-      setShowResendEmailPrompt(false);
       setOtpSent(true);
       setResendTimer(60);
       setSuccessMsg(data.message || "Verification code sent to your email inbox.");
@@ -238,7 +234,7 @@ export default function LoginPage() {
   };
 
   // Resend OTP via selected channel (WhatsApp or Email) from Step 2
-  const handleResendViaChannel = async (targetChannel: "WHATSAPP" | "EMAIL", explicitEmail?: string) => {
+  const handleResendViaChannel = async (targetChannel: "WHATSAPP" | "EMAIL") => {
     const isSwitchingChannel = targetChannel !== otpChannel;
     if (!isSwitchingChannel && resendTimer > 0) return;
 
@@ -252,12 +248,6 @@ export default function LoginPage() {
       return;
     }
 
-    const emailToSend = (explicitEmail ?? (resendEmailValue || emailOtpInput)).trim();
-    if (targetChannel === "EMAIL" && explicitEmail !== undefined && !emailToSend) {
-      setError("Please enter your email address.");
-      return;
-    }
-
     setIsLoading(true);
     setError(null);
     setSuccessMsg(null);
@@ -268,7 +258,6 @@ export default function LoginPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           phoneNumber: identifier,
-          email: emailToSend || undefined,
           channel: targetChannel,
           purpose: "VERIFICATION",
         }),
@@ -282,20 +271,13 @@ export default function LoginPage() {
       }
 
       if (!res.ok || !data.success) {
-        if (targetChannel === "EMAIL" && /enter your email/i.test(data.message || "")) {
-          setShowResendEmailPrompt(true);
-        }
         throw new Error(data.message || `Failed to send ${targetChannel === "EMAIL" ? "Email" : "WhatsApp"} OTP.`);
       }
 
       setOtpChannel(targetChannel);
       setOtpIdentifier(identifier);
-      setShowResendEmailPrompt(false);
-      if (emailToSend && !emailOtpInput.trim()) {
-        setEmailOtpInput(emailToSend);
-      }
       setSentRecipientLabel(
-        data.maskedRecipient || getMaskedRecipient(targetChannel, targetChannel === "EMAIL" ? emailToSend || identifier : identifier)
+        data.maskedRecipient || getMaskedRecipient(targetChannel, identifier)
       );
       setOtp("");
       setResendTimer(60);
@@ -736,7 +718,6 @@ export default function LoginPage() {
                           setOtp("");
                           setOtpIdentifier("");
                           setSentRecipientLabel("");
-                          setShowResendEmailPrompt(false);
                           setResendTimer(0);
                           setError(null);
                         }}
@@ -776,26 +757,6 @@ export default function LoginPage() {
                         {otpChannel === "EMAIL" && resendTimer > 0 ? `Email (${resendTimer}s)` : "Email"}
                       </button>
                     </div>
-
-                    {showResendEmailPrompt && (
-                      <div className="flex gap-2">
-                        <input
-                          type="email"
-                          value={resendEmailValue}
-                          onChange={(e) => setResendEmailValue(e.target.value)}
-                          placeholder="Enter email address for OTP"
-                          className="flex-1 px-3 py-2 rounded-xl border border-gray-200 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleResendViaChannel("EMAIL", resendEmailValue)}
-                          disabled={isLoading || !resendEmailValue.trim()}
-                          className="px-3.5 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold hover:bg-brand-700 disabled:opacity-50"
-                        >
-                          Send
-                        </button>
-                      </div>
-                    )}
                   </div>
                 </form>
               )}
