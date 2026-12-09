@@ -29,6 +29,10 @@ export class RegisterUser {
             data.email = trimmedEmail || undefined;
         }
 
+        if (typeof data.mobile_number === "string") {
+            data.mobile_number = RegisterUser.normalizeMobileNumber(data.mobile_number);
+        }
+
         this.validateInput(data);
         console.log('Validated data:', data);
 
@@ -356,6 +360,18 @@ export class RegisterUser {
         }
     }
 
+    public static normalizeMobileNumber(mobileNumber: string): string {
+        const trimmed = (mobileNumber || "").trim();
+        if (!trimmed) return "";
+
+        const knownCodes = ["+971", "+966", "+974", "+968", "+965", "+973", "+91", "+44", "+1"];
+        const countryCode = knownCodes.find((code) => trimmed.startsWith(code));
+        if (!countryCode) return trimmed;
+
+        const digits = trimmed.slice(countryCode.length).replace(/\D/g, "").replace(/^0+/, "");
+        return `${countryCode}${digits}`;
+    }
+
     private validateMobileNumber(mobileNumber: string): void {
         const knownCodes = ["+971", "+966", "+974", "+968", "+965", "+973", "+91", "+44", "+1"];
         const countryCode = knownCodes.find((code) => mobileNumber.startsWith(code));
@@ -367,7 +383,7 @@ export class RegisterUser {
             return;
         }
 
-        const digits = mobileNumber.slice(countryCode.length).replace(/\D/g, "");
+        const digits = mobileNumber.slice(countryCode.length).replace(/\D/g, "").replace(/^0+/, "");
 
         if (countryCode === "+91") {
             if (digits.length !== 10) {
@@ -381,7 +397,10 @@ export class RegisterUser {
 
         if (countryCode === "+971") {
             if (digits.length !== 9) {
-                throw new Error("UAE mobile number must be exactly 9 digits");
+                throw new Error("UAE mobile number must be 9 digits (without leading 0)");
+            }
+            if (!/^5/.test(digits)) {
+                throw new Error("UAE mobile number must start with 5");
             }
             return;
         }
@@ -425,8 +444,8 @@ export class RegisterUser {
         }
 
         if (countryCode === "+44") {
-            if (digits.length !== 10 && digits.length !== 11) {
-                throw new Error("UK mobile number must be 10 or 11 digits");
+            if (digits.length !== 10) {
+                throw new Error("UK mobile number must be 10 digits (without leading 0)");
             }
             return;
         }
