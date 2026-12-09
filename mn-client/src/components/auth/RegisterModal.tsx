@@ -6,6 +6,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { X, ArrowLeft, CheckCircle2, ShieldCheck, Mail, MessageSquare } from "lucide-react";
 
 import { LOCATIONS, COUNTRY_CODES } from "@/lib/constants";
+import CustomDatePicker from "@/components/ui/CustomDatePicker";
+import CustomSelect from "@/components/ui/CustomSelect";
 import { API_URL } from "@/lib/config";
 import {
   getMobileMaxLength,
@@ -296,7 +298,9 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
       case 2:
         const isMale = formData.gender === "Male";
         const minAgeYears = isMale ? 21 : 18;
-        const maxDobDate = new Date(new Date().setFullYear(new Date().getFullYear() - minAgeYears)).toISOString().split("T")[0];
+        const maxDob = new Date();
+        maxDob.setFullYear(maxDob.getFullYear() - minAgeYears);
+        const maxDobDate = `${maxDob.getFullYear()}-${String(maxDob.getMonth() + 1).padStart(2, "0")}-${String(maxDob.getDate()).padStart(2, "0")}`;
 
         return (
           <motion.div
@@ -362,14 +366,14 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
               <label className="block text-sm font-medium text-gray-700 mb-1.5">
                 Date of Birth <span className="text-red-500">*</span> <span className="text-xs text-gray-400 font-normal">({isMale ? "Minimum age 21" : "Minimum age 18"})</span>
               </label>
-              <input
-                type="date"
+              <CustomDatePicker
                 value={formData.dateOfBirth}
-                onChange={(e) => updateForm("dateOfBirth", e.target.value)}
-                max={maxDobDate}
-                className={`w-full px-4 py-3 rounded-xl border focus:outline-none focus:ring-2 transition-all text-sm ${
-                  stepErrors.dateOfBirth ? "border-red-400 focus:border-red-500 focus:ring-red-500/20" : "border-gray-200 focus:ring-brand-500/20 focus:border-brand-500"
-                }`}
+                onChange={(val) => updateForm("dateOfBirth", val)}
+                maxDate={maxDobDate}
+                minDate="1940-01-01"
+                label="Date of Birth"
+                placeholder="Select date of birth"
+                error={Boolean(stepErrors.dateOfBirth)}
               />
               {stepErrors.dateOfBirth && (
                 <p className="text-red-500 text-xs mt-1.5 font-medium">{stepErrors.dateOfBirth}</p>
@@ -388,33 +392,26 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
           >
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1.5">Location</label>
-              <select
+              <CustomSelect
                 value={formData.location}
-                onChange={(e) => updateForm("location", e.target.value)}
-                className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all text-sm appearance-none bg-white"
-              >
-                <option value="" disabled>Select Location</option>
-                {LOCATIONS.map((loc) => (
-                  <option key={loc} value={loc}>{loc}</option>
-                ))}
-              </select>
+                onChange={(val) => updateForm("location", val)}
+                options={LOCATIONS}
+                placeholder="Select Location"
+                error={Boolean(stepErrors.location)}
+              />
               {stepErrors.location && (
                 <p className="text-red-500 text-xs mt-1.5 font-medium">{stepErrors.location}</p>
               )}
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1.5">Caste / Community</label>
-              <select
+              <CustomSelect
                 value={formData.caste}
-                onChange={(e) => updateForm("caste", e.target.value)}
-                className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all text-sm appearance-none bg-white"
-              >
-                <option value="" disabled>Select Community</option>
-                <option value="Sunni">Sunni</option>
-                <option value="Mujahid">Mujahid</option>
-                <option value="Jamaat-e-Islami">Jamaat-e-Islami</option>
-                <option value="Other">Other</option>
-              </select>
+                onChange={(val) => updateForm("caste", val)}
+                options={["Sunni", "Mujahid", "Jamaat-e-Islami", "Other"]}
+                placeholder="Select Community"
+                error={Boolean(stepErrors.caste)}
+              />
               {stepErrors.caste && (
                 <p className="text-red-500 text-xs mt-1.5 font-medium">{stepErrors.caste}</p>
               )}
@@ -435,10 +432,9 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
                 Mobile Number <span className="text-red-500">*</span>
               </label>
               <div className="flex gap-2">
-                <select
+                <CustomSelect
                   value={formData.countryCode}
-                  onChange={(e) => {
-                    const countryCode = e.target.value;
+                  onChange={(countryCode) => {
                     setFormData((prev) => ({
                       ...prev,
                       countryCode,
@@ -446,14 +442,10 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
                     }));
                     setFieldErrors((prev) => ({ ...prev, mobile: undefined }));
                   }}
-                  className="w-24 px-2.5 py-3 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all text-xs font-semibold appearance-none bg-white text-center"
-                >
-                  {COUNTRY_CODES.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
+                  options={COUNTRY_CODES.map((c) => ({ value: c.code, label: c.label }))}
+                  className="w-24 px-2.5 text-xs font-semibold shrink-0"
+                  minMenuWidth={176}
+                />
                 <input
                   type="tel"
                   inputMode="numeric"
