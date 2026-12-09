@@ -11,6 +11,8 @@ import CustomSelect from "@/components/ui/CustomSelect";
 import { API_URL } from "@/lib/config";
 import {
   getMobileMaxLength,
+  getMobilePlaceholder,
+  normalizeNationalMobileInput,
   validateEmail,
   validateMobile,
   validatePassword,
@@ -64,7 +66,7 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
 
   const updateForm = (key: string, value: string) => {
     if (key === "mobile") {
-      value = value.replace(/\D/g, "").slice(0, getMobileMaxLength(formData.countryCode));
+      value = normalizeNationalMobileInput(formData.countryCode, value);
     }
 
     setFormData((prev) => ({ ...prev, [key]: value }));
@@ -439,7 +441,7 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
                     setFormData((prev) => ({
                       ...prev,
                       countryCode,
-                      mobile: prev.mobile.slice(0, getMobileMaxLength(countryCode)),
+                      mobile: normalizeNationalMobileInput(countryCode, prev.mobile),
                     }));
                     setFieldErrors((prev) => ({ ...prev, mobile: undefined }));
                   }}
@@ -453,8 +455,8 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
                   value={formData.mobile}
                   onChange={(e) => updateForm("mobile", e.target.value)}
                   onBlur={() => touchField("mobile")}
-                  placeholder={formData.countryCode === "+91" ? "10 digit number" : "9 digit number"}
-                  maxLength={getMobileMaxLength(formData.countryCode)}
+                  placeholder={getMobilePlaceholder(formData.countryCode)}
+                  maxLength={getMobileMaxLength(formData.countryCode) + 5}
                   className={`flex-1 px-4 py-3 rounded-xl border focus:outline-none focus:ring-2 transition-all text-sm ${
                     fieldErrors.mobile
                       ? "border-red-300 focus:border-red-500 focus:ring-red-500/20"
