@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, ArrowLeft, CheckCircle2, ShieldCheck, Mail, MessageSquare } from "lucide-react";
+import { X, ArrowLeft, CheckCircle2, ShieldCheck, Mail, MessageSquare, Eye, EyeOff } from "lucide-react";
 
 import { LOCATIONS, COUNTRY_CODES } from "@/lib/constants";
 import CustomDatePicker from "@/components/ui/CustomDatePicker";
@@ -180,6 +180,7 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
   };
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<{
     mobile?: string;
@@ -489,18 +490,28 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
               <label className="block text-sm font-medium text-gray-700 mb-1.5">
                 Password <span className="text-red-500">*</span>
               </label>
-              <input
-                type="password"
-                value={formData.password}
-                onChange={(e) => updateForm("password", e.target.value)}
-                onBlur={() => touchField("password")}
-                placeholder="Minimum 6 characters"
-                className={`w-full px-4 py-3 rounded-xl border focus:outline-none focus:ring-2 transition-all text-sm ${
-                  fieldErrors.password
-                    ? "border-red-300 focus:border-red-500 focus:ring-red-500/20"
-                    : "border-gray-200 focus:ring-brand-500/20 focus:border-brand-500"
-                }`}
-              />
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  value={formData.password}
+                  onChange={(e) => updateForm("password", e.target.value)}
+                  onBlur={() => touchField("password")}
+                  placeholder="Minimum 6 characters"
+                  className={`w-full pl-4 pr-10 py-3 rounded-xl border focus:outline-none focus:ring-2 transition-all text-sm ${
+                    fieldErrors.password
+                      ? "border-red-300 focus:border-red-500 focus:ring-red-500/20"
+                      : "border-gray-200 focus:ring-brand-500/20 focus:border-brand-500"
+                  }`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute inset-y-0 right-3 flex items-center text-gray-400 hover:text-gray-600 transition-colors"
+                >
+                  {showPassword ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                </button>
+              </div>
               {fieldErrors.password ? (
                 <p className="mt-1.5 text-xs text-red-600">{fieldErrors.password}</p>
               ) : (
