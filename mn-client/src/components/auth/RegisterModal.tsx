@@ -199,8 +199,6 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
   const [otpInfo, setOtpInfo] = useState<string | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
   const [isResending, setIsResending] = useState(false);
-  const [showResendEmailInput, setShowResendEmailInput] = useState(false);
-  const [resendEmailInput, setResendEmailInput] = useState("");
   const [verified, setVerified] = useState(false);
   const [registeredUserId, setRegisteredUserId] = useState<number | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -470,14 +468,14 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                Email Address <span className="text-xs text-gray-400 font-normal">(Optional)</span>
+                Email Address <span className="text-red-500">*</span>
               </label>
               <input
                 type="email"
                 value={formData.email}
                 onChange={(e) => updateForm("email", e.target.value)}
                 onBlur={() => touchField("email")}
-                placeholder="name@example.com (optional)"
+                placeholder="name@example.com"
                 className={`w-full px-4 py-3 rounded-xl border focus:outline-none focus:ring-2 transition-all text-sm ${
                   fieldErrors.email
                     ? "border-red-300 focus:border-red-500 focus:ring-red-500/20"
@@ -543,6 +541,7 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
       case 4:
         return (
           formData.mobile.trim().length > 0 &&
+          formData.email.trim().length > 0 &&
           formData.password.trim().length >= 6 &&
           !validateMobile(formData.countryCode, formData.mobile) &&
           !validatePassword(formData.password) &&
@@ -672,7 +671,7 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
     setIsVerifying(true);
     setOtpError(null);
     try {
-      const cleanEmail = (resendEmailInput || formData.email).trim();
+      const cleanEmail = formData.email.trim();
       const response = await fetch(`${API_URL}/otp/verify-otp`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -716,16 +715,15 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
     }
   };
 
-  const handleResendOtp = async (overrideChannel?: "WHATSAPP" | "EMAIL", explicitEmail?: string) => {
+  const handleResendOtp = async (overrideChannel?: "WHATSAPP" | "EMAIL") => {
     const targetChannel = overrideChannel || otpChannel;
     const isSwitchingChannel = Boolean(overrideChannel && overrideChannel !== otpChannel);
     if (!isSwitchingChannel && resendCooldown > 0) return;
 
-    const cleanEmail = (explicitEmail ?? (resendEmailInput || formData.email)).trim();
+    const cleanEmail = formData.email.trim();
     if (targetChannel === "EMAIL") {
-      const emailErr = cleanEmail ? validateEmail(cleanEmail) : "Please enter your email address";
+      const emailErr = validateEmail(cleanEmail);
       if (emailErr) {
-        setShowResendEmailInput(true);
         setOtpError(emailErr);
         return;
       }
@@ -748,10 +746,6 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
       if (!response.ok || data.success === false) {
         throw new Error(data.message || "Failed to resend OTP");
       }
-      if (cleanEmail && cleanEmail !== formData.email) {
-        setFormData((prev) => ({ ...prev, email: cleanEmail }));
-      }
-      setShowResendEmailInput(false);
       setOtpChannel(targetChannel);
       setOtpDigits(["", "", "", "", "", ""]);
       setResendCooldown(30);
@@ -776,7 +770,7 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
   };
 
   const maskedEmail = (emailOverride?: string) => {
-    const cleanEmail = (emailOverride ?? (resendEmailInput || formData.email)).trim();
+    const cleanEmail = (emailOverride ?? formData.email).trim();
     const [local, domain] = cleanEmail.split("@");
     if (!domain) return cleanEmail;
     return `${local.slice(0, 2)}***@${domain}`;
@@ -913,14 +907,7 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        if (!formData.email.trim()) {
-                          setShowResendEmailInput(true);
-                          setOtpError(null);
-                        } else {
-                          handleResendOtp("EMAIL");
-                        }
-                      }}
+                      onClick={() => handleResendOtp("EMAIL")}
                       disabled={isResending || (otpChannel === "EMAIL" && resendCooldown > 0)}
                       className={`py-2.5 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
                         otpChannel === "EMAIL" && resendCooldown > 0
@@ -932,26 +919,6 @@ export default function RegisterModal({ isOpen, onClose }: RegisterModalProps) {
                       {otpChannel === "EMAIL" && resendCooldown > 0 ? `Email (${resendCooldown}s)` : "Email"}
                     </button>
                   </div>
-
-                  {showResendEmailInput && (
-                    <div className="mt-3 flex gap-2">
-                      <input
-                        type="email"
-                        value={resendEmailInput}
-                        onChange={(e) => setResendEmailInput(e.target.value)}
-                        placeholder="Enter your email address"
-                        className="flex-1 px-3 py-2 rounded-xl border border-gray-200 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleResendOtp("EMAIL", resendEmailInput)}
-                        disabled={isResending || !resendEmailInput.trim()}
-                        className="px-3.5 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold hover:bg-brand-700 disabled:opacity-50"
-                      >
-                        Send
-                      </button>
-                    </div>
-                  )}
                 </div>
               </div>
 

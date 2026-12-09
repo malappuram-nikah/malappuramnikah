@@ -977,29 +977,17 @@ user_route.post("/forgot-password", async (req: Request, res: Response) => {
     const user = result.user;
     const otpCode = result.otpCode;
     const cleanInput = input.toLowerCase();
-    const providedEmail = cleanInput.includes("@") ? cleanInput : (email || "").toString().trim().toLowerCase();
+    // Only send reset code to an email already stored on this account (never bind unverified emails here)
+    const storedDraftEmail = ((user.profile_details as any)?.mn_basic_details_draft?.email || "").toString().trim().toLowerCase();
+    const storedEmail = (user.email && user.email.includes("@"))
+      ? user.email.trim().toLowerCase()
+      : (storedDraftEmail.includes("@") ? storedDraftEmail : undefined);
     const targetEmail = cleanInput.includes("@")
       ? cleanInput
-      : (user.email && user.email.includes("@") ? user.email : (providedEmail.includes("@") ? providedEmail : undefined));
+      : storedEmail;
 
     if (channel === "EMAIL") {
       if (targetEmail) {
-        if (targetEmail.includes("@") && (!user.email || user.email.trim() === "")) {
-          const existingAccountWithEmail = await prisma.user.findFirst({
-            where: {
-              email: { equals: targetEmail, mode: "insensitive" },
-              id: { not: user.id }
-            }
-          });
-          if (!existingAccountWithEmail) {
-            await prisma.user.update({
-              where: { id: user.id },
-              data: { email: targetEmail }
-            });
-            console.log(`[FORGOT PASSWORD] Saved missing email ${targetEmail} for user #${user.id}`);
-          }
-        }
-
         const { EmailOtpService } = require("../../infrastructure/service/EmailOtpService");
         const emailResult = await EmailOtpService.sendOtp(
           targetEmail,
@@ -1020,7 +1008,7 @@ user_route.post("/forgot-password", async (req: Request, res: Response) => {
         await OtpService.clearPendingOtps(user.id, channel, "PASSWORD_RESET");
         res.status(400).json({
           success: false,
-          message: "No email address found for this account. Please enter your email address to receive your password reset code."
+          message: "No email address is linked to this account. Please reset your password using WhatsApp OTP."
         });
         return;
       }
@@ -1067,7 +1055,6 @@ user_route.post("/forgot-password", async (req: Request, res: Response) => {
       message: channel === "WHATSAPP"
         ? `Password reset verification code sent to your WhatsApp.`
         : `Password reset verification code sent to your email.`,
-      email: targetEmail,
       identifier: input
     });
   } catch (err: any) {
@@ -1094,24 +1081,7 @@ user_route.post("/verify-reset-code", async (req: Request, res: Response) => {
     const { OtpService } = require("../../applications/services/OtpService");
     const channel = inputChannel === "WHATSAPP" ? "WHATSAPP" : "EMAIL";
 
-    // Non-consuming check or check user matching
-    const cleanInput = input.toLowerCase();
-    const digitsOnly = input.replace(/[^0-9]/g, "");
-    const rawDigits10 = digitsOnly.length >= 10 ? digitsOnly.slice(-10) : digitsOnly;
-
-    const user = await prisma.user.findFirst({
-      where: {
-        OR: [
-          { email: { equals: cleanInput, mode: "insensitive" } },
-          { mobile_number: { equals: input } },
-          { mobile_number: { equals: `+91${rawDigits10}` } },
-          { mobile_number: { equals: `+${digitsOnly}` } },
-          { mobile_number: { equals: rawDigits10 } },
-          { mobile_number: { equals: `0${rawDigits10}` } },
-          ...(rawDigits10 && rawDigits10.length >= 10 ? [{ mobile_number: { endsWith: rawDigits10 } }] : []),
-        ]
-      }
-    });
+    const user = await otpRepository.findUserByIdentifier(input);
 
     if (!user) {
       res.status(404).json({ success: false, message: "User account not found." });
@@ -1162,23 +1132,7 @@ user_route.post("/reset-password", async (req: Request, res: Response) => {
       return;
     }
 
-    const cleanInput = input.toLowerCase();
-    const digitsOnly = input.replace(/[^0-9]/g, "");
-    const rawDigits10 = digitsOnly.length >= 10 ? digitsOnly.slice(-10) : digitsOnly;
-
-    const user = await prisma.user.findFirst({
-      where: {
-        OR: [
-          { email: { equals: cleanInput, mode: "insensitive" } },
-          { mobile_number: { equals: input } },
-          { mobile_number: { equals: `+91${rawDigits10}` } },
-          { mobile_number: { equals: `+${digitsOnly}` } },
-          { mobile_number: { equals: rawDigits10 } },
-          { mobile_number: { equals: `0${rawDigits10}` } },
-          ...(rawDigits10 && rawDigits10.length >= 10 ? [{ mobile_number: { endsWith: rawDigits10 } }] : []),
-        ]
-      }
-    });
+    const user = await otpRepository.findUserByIdentifier(input);
 
     if (!user) {
       res.status(404).json({ success: false, message: "User account not found." });
@@ -1203,14 +1157,9 @@ user_route.post("/reset-password", async (req: Request, res: Response) => {
     // Hash new password
     const hashedPassword = await bcrypt.hash(newPassword.trim(), 10);
 
-    const updatePayload: any = { password: hashedPassword };
-    if (cleanInput.includes("@") && (!user.email || user.email.trim() === "")) {
-      updatePayload.email = cleanInput;
-    }
-
     await prisma.user.update({
       where: { id: user.id },
-      data: updatePayload
+      data: { password: hashedPassword }
     });
 
     // Clear any remaining verification records for user

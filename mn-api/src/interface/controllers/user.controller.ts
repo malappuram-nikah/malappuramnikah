@@ -320,6 +320,28 @@ export class UserController {
       if (rawCore.gender !== undefined) coreFields.gender = rawCore.gender;
       if (rawCore.profile_for !== undefined) coreFields.profile_for = rawCore.profile_for;
 
+      if (typeof rawCore.email === "string") {
+        const cleanEmail = rawCore.email.trim().toLowerCase();
+        if (cleanEmail) {
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+            return res.status(400).json({ success: false, message: "Enter a valid email address" });
+          }
+          const existingEmailUser = await prisma.user.findFirst({
+            where: {
+              email: { equals: cleanEmail, mode: "insensitive" },
+              id: { not: userId },
+            },
+          });
+          if (existingEmailUser) {
+            return res.status(400).json({
+              success: false,
+              message: "This email address is already registered to another account. Please use a different email.",
+            });
+          }
+          coreFields.email = cleanEmail;
+        }
+      }
+
       const updatedUser = await this.updateProfileDetails.execute(userId, profileDetails, coreFields);
       const { password: _password, ...safeUser } = updatedUser as any;
       const profileCompletion = calculateProfileCompletion(updatedUser as any);

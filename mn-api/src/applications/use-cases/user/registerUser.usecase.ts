@@ -353,10 +353,11 @@ export class RegisterUser {
         this.validateMobileNumber(data.mobile_number!);
         this.validatePassword(data.password!);
 
-        if (data.email) {
-            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
-                throw new Error("Enter a valid email address");
-            }
+        if (!data.email || !data.email.trim()) {
+            throw new Error("Email address is required");
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
+            throw new Error("Enter a valid email address");
         }
     }
 
