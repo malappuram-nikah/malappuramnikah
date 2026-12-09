@@ -19,7 +19,12 @@ import { useRouter } from "next/navigation";
 import { API_URL } from "@/lib/config";
 import { getPostLoginRedirect, setToken } from "@/lib/auth-session";
 import { useAuth } from "@/context/AuthContext";
-import { getMobileMaxLength, validateMobile } from "@/lib/registration-validation";
+import {
+  getMobileMaxLength,
+  getMobilePlaceholder,
+  normalizeNationalMobileInput,
+  validateMobile,
+} from "@/lib/registration-validation";
 import { COUNTRY_CODES } from "@/lib/constants";
 
 export default function LoginPage() {
@@ -592,7 +597,7 @@ export default function LoginPage() {
                             onChange={(e) => {
                               const newCode = e.target.value;
                               setCountryCode(newCode);
-                              setMobile((prev) => prev.slice(0, getMobileMaxLength(newCode)));
+                              setMobile((prev) => normalizeNationalMobileInput(newCode, prev));
                             }}
                             className="w-28 px-2 py-3 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all text-xs font-semibold appearance-none bg-gray-50 text-center"
                           >
@@ -609,9 +614,9 @@ export default function LoginPage() {
                             <input
                               type="tel"
                               value={mobile}
-                              maxLength={getMobileMaxLength(countryCode)}
-                              onChange={(e) => setMobile(e.target.value.replace(/\D/g, "").slice(0, getMobileMaxLength(countryCode)))}
-                              placeholder={countryCode === "+91" ? "10 digit number" : "Mobile number"}
+                              maxLength={getMobileMaxLength(countryCode) + 5}
+                              onChange={(e) => setMobile(normalizeNationalMobileInput(countryCode, e.target.value))}
+                              placeholder={getMobilePlaceholder(countryCode)}
                               required
                               className="w-full pl-9 pr-3 py-3 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all text-sm font-medium"
                             />
