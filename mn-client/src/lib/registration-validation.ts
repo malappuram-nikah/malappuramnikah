@@ -5,8 +5,31 @@ export function getMobileMaxLength(countryCode: string): number {
   return match ? match.digits : 10;
 }
 
+export function getMobilePlaceholder(countryCode: string): string {
+  const match = COUNTRY_CODES.find((c) => c.code === countryCode);
+  return match ? match.placeholder : "Enter mobile number";
+}
+
+/** Strips non-digits, pasted country code prefixes, and trunk leading zeros (e.g. UAE 050... -> 50...). */
+export function normalizeNationalMobileInput(countryCode: string, rawInput: string): string {
+  const maxLen = getMobileMaxLength(countryCode);
+  let digits = rawInput.replace(/\D/g, "");
+
+  if (digits.startsWith("00")) {
+    digits = digits.slice(2);
+  }
+
+  const codeDigits = countryCode.replace(/\D/g, "");
+  if (codeDigits && digits.startsWith(codeDigits) && digits.length > maxLen) {
+    digits = digits.slice(codeDigits.length);
+  }
+
+  digits = digits.replace(/^0+/, "");
+  return digits.slice(0, maxLen);
+}
+
 export function validateMobile(countryCode: string, mobile: string): string | null {
-  const digits = mobile.replace(/\D/g, "");
+  const digits = mobile.replace(/\D/g, "").replace(/^0+/, "");
 
   if (!digits) {
     return "Mobile number is required";
@@ -23,12 +46,15 @@ export function validateMobile(countryCode: string, mobile: string): string | nu
       return null;
     case "+971":
       if (digits.length !== 9) {
-        return "UAE mobile number must be exactly 9 digits";
+        return "UAE mobile number must be 9 digits (without leading 0, e.g. 501234567)";
+      }
+      if (!/^5/.test(digits)) {
+        return "UAE mobile number must start with 5 (e.g. 501234567)";
       }
       return null;
     case "+966":
       if (digits.length !== 9) {
-        return "Saudi mobile number must be exactly 9 digits";
+        return "Saudi mobile number must be 9 digits (without leading 0, e.g. 501234567)";
       }
       if (!/^5/.test(digits)) {
         return "Saudi mobile number must start with 5";
@@ -55,8 +81,8 @@ export function validateMobile(countryCode: string, mobile: string): string | nu
       }
       return null;
     case "+44":
-      if (digits.length !== 10 && digits.length !== 11) {
-        return "UK mobile number must be 10 or 11 digits";
+      if (digits.length !== 10) {
+        return "UK mobile number must be 10 digits (without leading 0, e.g. 7911123456)";
       }
       return null;
     case "+1":
