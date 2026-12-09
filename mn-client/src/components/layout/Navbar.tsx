@@ -94,8 +94,24 @@ export default function Navbar() {
             )}
           </div>
 
-          {/* Mobile Actions: Direct PWA Install + Menu Toggle */}
-          <div className="md:hidden flex items-center gap-2">
+          {/* Mobile Actions: Login/Dashboard + Direct PWA Install + Menu Toggle */}
+          <div className="md:hidden flex items-center gap-1.5">
+            {isLoggedIn ? (
+              <Link
+                href="/dashboard"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-brand-600/30 bg-brand-50/70 text-brand-700 hover:bg-brand-50 text-xs font-semibold transition-colors shrink-0"
+              >
+                <LayoutDashboard className="w-3.5 h-3.5" />
+                <span>Dashboard</span>
+              </Link>
+            ) : (
+              <Link
+                href="/login"
+                className="inline-flex items-center px-2.5 py-1.5 rounded-lg border border-brand-600/30 bg-white text-brand-700 hover:bg-brand-50 text-xs font-semibold transition-colors shrink-0"
+              >
+                Log in
+              </Link>
+            )}
             <MobileInstallButton />
             <button
               type="button"
@@ -128,18 +144,37 @@ export default function Navbar() {
                 >
                   Referral Generator
                 </button>
-                <Link href="/login" className="block px-4 py-3 text-gray-700 font-medium hover:bg-gray-50 rounded-xl transition-colors">Log in</Link>
-                <MobileInstallButton
-                  variant="menu"
-                  className="mt-2"
-                  onAction={() => setMobileMenuOpen(false)}
-                />
-                <button
-                  onClick={() => { setMobileMenuOpen(false); setRegisterOpen(true); }}
-                  className="block w-full px-4 py-3 bg-brand-600 hover:bg-brand-700 text-white font-medium text-center rounded-xl mt-2 transition-colors"
-                >
-                  Create Account
-                </button>
+                {isLoggedIn ? (
+                  <Link
+                    href="/dashboard"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center justify-center gap-2 w-full px-4 py-3 bg-brand-600 hover:bg-brand-700 text-white font-semibold text-center rounded-xl mt-2 transition-colors"
+                  >
+                    <LayoutDashboard className="w-4 h-4" />
+                    Go to Dashboard
+                  </Link>
+                ) : (
+                  <>
+                    <Link
+                      href="/login"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="block px-4 py-3 text-gray-700 font-medium hover:bg-gray-50 rounded-xl transition-colors"
+                    >
+                      Log in
+                    </Link>
+                    <MobileInstallButton
+                      variant="menu"
+                      className="mt-2"
+                      onAction={() => setMobileMenuOpen(false)}
+                    />
+                    <button
+                      onClick={() => { setMobileMenuOpen(false); setRegisterOpen(true); }}
+                      className="block w-full px-4 py-3 bg-brand-600 hover:bg-brand-700 text-white font-medium text-center rounded-xl mt-2 transition-colors"
+                    >
+                      Create Account
+                    </button>
+                  </>
+                )}
               </div>
             </motion.div>
           )}
