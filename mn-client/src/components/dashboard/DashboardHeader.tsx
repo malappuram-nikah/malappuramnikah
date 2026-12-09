@@ -282,7 +282,7 @@ export default function DashboardHeader() {
   ).length;
 
   return (
-    <header className="bg-white border-b border-gray-100 px-3 sm:px-6 lg:px-8 py-4 flex items-center justify-between shrink-0 relative z-30">
+    <header className="bg-white border-b border-gray-100 px-3 sm:px-6 lg:px-8 py-2.5 sm:py-4 flex items-center justify-between shrink-0 relative z-30">
       {/* Search Bar placeholder */}
       <div className="relative flex-1 min-w-0 max-w-sm">
         <div className="absolute inset-y-0 left-3 flex items-center pointer-events-none">
@@ -292,19 +292,19 @@ export default function DashboardHeader() {
           type="text"
           placeholder="Search profiles..."
           onClick={() => router.push("/dashboard/search")}
-          className="w-full bg-gray-50 border border-gray-200 rounded-lg pl-9 pr-3 sm:pr-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all cursor-pointer"
+          className="w-full bg-gray-50 border border-gray-200 rounded-xl sm:rounded-lg pl-9 pr-3 sm:pr-4 py-1.5 sm:py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all cursor-pointer"
         />
       </div>
 
       {/* Action triggers */}
       <div className="flex items-center gap-1.5 sm:gap-4 ml-2 sm:ml-4 relative shrink-0" ref={dropdownRef}>
-        <MobileInstallButton />
+        <MobileInstallButton variant="icon" />
         <AmbientMusicPlayer />
 
-        {/* Interests Icon Link */}
+        {/* Interests Icon Link (desktop/tablet; mobile uses bottom nav) */}
         <Link
           href="/dashboard/interests"
-          className="p-2.5 rounded-xl hover:bg-gray-50 text-gray-500 hover:text-pink-500 transition-colors flex items-center justify-center"
+          className="hidden sm:flex p-2.5 rounded-xl hover:bg-gray-50 text-gray-500 hover:text-pink-500 transition-colors items-center justify-center"
           title="Interests"
         >
           <Heart className="w-5 h-5 fill-pink-500 text-pink-500" />
@@ -313,13 +313,13 @@ export default function DashboardHeader() {
         {/* Notification Bell with counter */}
         <button
           onClick={handleToggleNotifications}
-          className={`relative p-2.5 rounded-xl hover:bg-gray-50 text-gray-500 hover:text-gray-700 transition-colors ${
+          className={`relative p-2 sm:p-2.5 rounded-xl hover:bg-gray-50 text-gray-500 hover:text-gray-700 transition-colors ${
             showDropdown ? "bg-gray-50 text-brand-600" : ""
           }`}
         >
           <Bell className="w-5 h-5" />
           {unreadCount > 0 && (
-            <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-brand-600 text-white text-[9px] font-extrabold rounded-full flex items-center justify-center animate-pulse border border-white">
+            <span className="absolute top-1 right-1 sm:top-1.5 sm:right-1.5 w-4 h-4 bg-brand-600 text-white text-[9px] font-extrabold rounded-full flex items-center justify-center animate-pulse border border-white">
               {unreadCount > 99 ? "99+" : unreadCount}
             </span>
           )}
@@ -334,7 +334,7 @@ export default function DashboardHeader() {
         <div className="relative" ref={profileRef}>
           <button
             onClick={() => setShowProfileDropdown(!showProfileDropdown)}
-            className="w-9 h-9 rounded-full bg-brand-100 border border-brand-200 flex items-center justify-center text-brand-700 font-extrabold text-sm cursor-pointer hover:bg-brand-200 transition-colors uppercase shadow-sm overflow-hidden focus:outline-none"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-brand-100 border border-brand-200 flex items-center justify-center text-brand-700 font-extrabold text-sm cursor-pointer hover:bg-brand-200 transition-colors uppercase shadow-sm overflow-hidden focus:outline-none"
           >
             {userPhotoUrl ? (
               <img
