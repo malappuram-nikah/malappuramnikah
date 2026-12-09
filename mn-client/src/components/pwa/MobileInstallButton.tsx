@@ -5,7 +5,7 @@ import { usePwaInstall } from "@/components/pwa/PwaInstallProvider";
 import { cn } from "@/lib/utils";
 
 interface MobileInstallButtonProps {
-  variant?: "compact" | "menu";
+  variant?: "compact" | "icon" | "menu";
   className?: string;
   onAction?: () => void;
 }
@@ -39,6 +39,23 @@ export default function MobileInstallButton({
       >
         <Download className="w-4 h-4" />
         Install App
+      </button>
+    );
+  }
+
+  if (variant === "icon") {
+    return (
+      <button
+        type="button"
+        onClick={handleClick}
+        aria-label="Install app"
+        title="Install App"
+        className={cn(
+          "md:hidden inline-flex items-center justify-center p-2 rounded-xl bg-[#026d77] hover:bg-[#025860] text-white shadow-xs transition-colors shrink-0 cursor-pointer",
+          className
+        )}
+      >
+        <Download className="w-4 h-4" />
       </button>
     );
   }
