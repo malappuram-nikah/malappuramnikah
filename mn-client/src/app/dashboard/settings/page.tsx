@@ -3,7 +3,7 @@
 
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { User, Lock, Bell, Shield, ChevronRight, Sparkles, AlertCircle, ArrowRight, Save, CheckCircle2, Phone, Loader2, MessageSquarePlus, Star, Check, UserCog, Download, FileText } from "lucide-react";
+import { User, Lock, Bell, Shield, ChevronRight, Sparkles, AlertCircle, ArrowRight, Save, CheckCircle2, Phone, Loader2, MessageSquarePlus, Star, Check, UserCog, Download, FileText, Mail } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -15,7 +15,7 @@ import IdentityVerificationForm from "@/components/dashboard/IdentityVerificatio
 
 const tabs = [
   { id: "profile", label: "Profile", icon: User },
-  { id: "security", label: "Security", icon: Lock },
+  { id: "security", label: "Account & Security", icon: Lock },
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "privacy", label: "Privacy", icon: Shield },
   { id: "feedback", label: "Feedback", icon: MessageSquarePlus },
@@ -84,6 +84,11 @@ export default function SettingsPage() {
   const [mobileOtp, setMobileOtp] = useState("");
   const [mobileOtpSent, setMobileOtpSent] = useState(false);
   const [showMobileOtpBanner, setShowMobileOtpBanner] = useState(false);
+
+  // Account Email States (dedicated add/update option in Account & Security)
+  const [accountEmailSaving, setAccountEmailSaving] = useState(false);
+  const [accountEmailSuccess, setAccountEmailSuccess] = useState<string | null>(null);
+  const [accountEmailError, setAccountEmailError] = useState<string | null>(null);
 
   // Security / Change Password States
   const [currentPassword, setCurrentPassword] = useState("");
@@ -945,7 +950,135 @@ export default function SettingsPage() {
             {activeTab === "security" && (
               <>
                 <div className="border-b border-gray-100 pb-4 mb-6">
-                  <h2 className="text-lg font-bold text-gray-900">Security & Password</h2>
+                  <h2 className="text-lg font-bold text-gray-900">Account &amp; Security</h2>
+                  <p className="text-xs text-gray-500 mt-0.5">Manage your recovery email address and account password.</p>
+                </div>
+
+                {/* Add / Update Account Email */}
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setAccountEmailError(null);
+                    setAccountEmailSuccess(null);
+
+                    const cleanEmail = email.trim().toLowerCase();
+                    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+                      setAccountEmailError("Please enter a valid email address.");
+                      return;
+                    }
+
+                    const activeUserId = userId || currentUser?.id;
+                    const token = getToken() || localStorage.getItem("mn_token");
+                    if (!token || !activeUserId) {
+                      setAccountEmailError("Please log in to update your email address.");
+                      return;
+                    }
+
+                    try {
+                      setAccountEmailSaving(true);
+                      const res = await fetch(`${API_URL}/user/${activeUserId}/profile`, {
+                        method: "PUT",
+                        headers: {
+                          "Content-Type": "application/json",
+                          Authorization: `Bearer ${token}`,
+                        },
+                        body: JSON.stringify({
+                          core_fields: { email: cleanEmail },
+                        }),
+                      });
+                      const data = await res.json();
+                      if (!res.ok || !data.success) {
+                        throw new Error(data.message || "Failed to save email address.");
+                      }
+
+                      const hadEmail = Boolean(currentUser?.email && String(currentUser.email).trim());
+                      setEmail(cleanEmail);
+                      const msg = hadEmail
+                        ? "Email address updated successfully."
+                        : "Email address added successfully.";
+                      setAccountEmailSuccess(msg);
+                      toast.success(msg);
+                      await refreshUser();
+                    } catch (err: unknown) {
+                      const errMsg = err instanceof Error ? err.message : "Failed to save email address.";
+                      setAccountEmailError(errMsg);
+                      toast.error(errMsg);
+                    } finally {
+                      setAccountEmailSaving(false);
+                    }
+                  }}
+                  className="space-y-4 max-w-md pb-6 border-b border-gray-100"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
+                        <Mail className="w-4 h-4 text-[#026d77]" />
+                        Email Address
+                      </h3>
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        {currentUser?.email
+                          ? "Used for Email OTP login and password recovery."
+                          : "Add your email address to enable Email OTP login and password recovery."}
+                      </p>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
+                        currentUser?.email
+                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                          : "bg-amber-50 text-amber-700 border border-amber-200"
+                      }`}
+                    >
+                      {currentUser?.email ? "Linked" : "Not added"}
+                    </span>
+                  </div>
+
+                  {accountEmailSuccess && (
+                    <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-semibold flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>{accountEmailSuccess}</span>
+                    </div>
+                  )}
+
+                  {accountEmailError && (
+                    <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-xs font-semibold flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                      <span>{accountEmailError}</span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (accountEmailError) setAccountEmailError(null);
+                        if (accountEmailSuccess) setAccountEmailSuccess(null);
+                      }}
+                      placeholder="name@example.com"
+                      required
+                      className="flex-1 px-4 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all"
+                    />
+                    <button
+                      type="submit"
+                      disabled={accountEmailSaving}
+                      className="px-5 py-2.5 bg-[#026d77] hover:bg-[#025860] text-white text-xs font-semibold rounded-xl transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50 shrink-0 cursor-pointer"
+                    >
+                      {accountEmailSaving ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving...
+                        </>
+                      ) : currentUser?.email ? (
+                        "Update Email"
+                      ) : (
+                        "Add Email"
+                      )}
+                    </button>
+                  </div>
+                </form>
+
+                <div className="pt-1">
+                  <h3 className="text-sm font-bold text-gray-900">Change Password</h3>
                   <p className="text-xs text-gray-500 mt-0.5">Update your account password to keep your profile secure.</p>
                 </div>
 
@@ -1412,7 +1545,7 @@ export default function SettingsPage() {
             )}
 
             {/* Save button */}
-            {activeTab !== "feedback" && (
+            {activeTab !== "feedback" && activeTab !== "security" && (
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
                 {saved && <span className="text-sm text-brand-600 font-medium">✓ Changes saved!</span>}
                 {saveError && <span className="text-sm text-red-600 font-medium">{saveError}</span>}
