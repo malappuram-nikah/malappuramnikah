@@ -187,7 +187,7 @@ export default function AmbientMusicPlayer() {
   if (!enabled) return null;
 
   return (
-    <div className="flex items-center gap-1 bg-gray-50/80 border border-gray-200/80 rounded-xl px-1.5 py-1 shadow-2xs">
+    <div className="flex items-center gap-0.5 sm:gap-1 bg-gray-50/80 border border-gray-200/80 rounded-xl p-1 sm:px-1.5 shadow-2xs">
       {/* Play/Pause Button */}
       <button
         type="button"
@@ -210,7 +210,9 @@ export default function AmbientMusicPlayer() {
       <button
         type="button"
         onClick={handleNextTrack}
-        className="p-1.5 rounded-lg text-gray-500 hover:text-brand-600 hover:bg-gray-200/60 transition-all active:scale-90 flex items-center justify-center cursor-pointer"
+        className={`p-1.5 rounded-lg text-gray-500 hover:text-brand-600 hover:bg-gray-200/60 transition-all active:scale-90 items-center justify-center cursor-pointer ${
+          isPlaying ? "flex" : "hidden sm:flex"
+        }`}
         title="Next Song (Click to change track)"
       >
         <SkipForward className="w-3.5 h-3.5" />
